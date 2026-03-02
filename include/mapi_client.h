@@ -1,0 +1,57 @@
+#pragma once
+
+#include "mapi_types.h"
+#include <string>
+#include <memory>
+
+// Forward declarations for CURL types
+typedef void CURL;
+struct curl_slist;
+
+namespace mapi {
+
+class MAPIClient {
+public:
+    MAPIClient();
+    ~MAPIClient();
+
+    // Initialize client with credentials
+    MAPIResult Initialize(const std::string& domain,
+                         const std::string& username,
+                         const std::string& password,
+                         const std::string& serverUrl);
+
+    // Connect to Exchange server
+    MAPIResult Connect(const std::string& userDN, ConnectResponse& response);
+
+    // Set client application name
+    void SetClientApplication(const std::string& clientApp);
+
+private:
+    // Generate GUID for X-ClientInfo and X-RequestId
+    std::string GenerateGUID();
+    
+    // Build request headers
+    void BuildHeaders(const std::string& requestType, ::curl_slist** headers);
+    
+    // Build Connect request body
+    std::vector<uint8_t> BuildConnectRequest(const std::string& userDN);
+    
+    // Parse Connect response body
+    MAPIResult ParseConnectResponse(const std::vector<uint8_t>& responseData,
+                                   ConnectResponse& response);
+
+private:
+    CURL* m_curl;
+    std::string m_domain;
+    std::string m_username;
+    std::string m_password;
+    std::string m_serverUrl;
+    std::string m_clientGuid;
+    std::string m_sessionGuid;
+    std::string m_clientApplication;
+    uint32_t m_clientInfoCounter;
+    uint32_t m_requestIdCounter;
+};
+
+} // namespace mapi

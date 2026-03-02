@@ -1,0 +1,52 @@
+# 设计文档: MAPI SDK for C++
+
+## 总览
+
+本设计文档描述了一个专注于邮件附件下载的 C++ MAPI (Messaging Application Programming Interface) 协议库实现。该库实现 MAPI 协议的核心子集，专门用于从 Exchange 服务器下载指定邮件的附件。实现遵循标准的 MAPI 协议流程：Connect → Logon → GetPropertiesSpecific → OpenMessage → GetAttachmentTable，提供简洁、高效的 API 接口。
+
+## 认证方式
+
+使用增强型NTML认证（NTLM EAP）来进行接口认证。以下是基于libcurl的简单示例：
+
+```cpp
+CURL *curl = curl_easy_init();
+
+curl_easy_setopt(curl, CURLOPT_HTTPAUTH, CURLAUTH_NEGOTIATE);
+curl_easy_setopt(curl, CURLOPT_USERPWD, "YOURDOMAIN\\youruser:password");
+
+curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPPER, 1L);
+curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+
+```
+
+## 请求头
+
+1. Content-Type：固定是application/mapi-http
+2. X-ClientInfo：格式为全局唯一的guid+冒号+自增整数，例如（{2EF33C39-49C8-421C-B876-CDF7F2AC3AA0}:123）。客户端的所有请求使用的guid必须一样
+3. X-RequestId：格式为全局唯一的guid+冒号+自增整数，例如（{2EF33C39-49C8-421C-B876-CDF7F2AC3AA0}:123）。客户端的同一个会话下的所有请求使用的guid必须一样
+4. X-ClientApplication：该参数作为参数由调用方传入
+5. X-RequestType：该参数作为参数由调用方传入
+
+## Connect接口
+
+接口入参为`UserDN`，其类型是`null-terminated ASCII string`
+
+请求body体是一个紧凑排列的二进制buffer，其结构如下：
+
+1. UserDN
+2. Flag(4 bytes)：使用固定值0x00000000
+3. DefaultCodePage(4 bytes)：使用固定值0x00A80300
+4. LcidSort(4 bytes)：使用固定值0x00040800
+5. LciString(4 bytes)：使用固定值0x00040800
+6. AuxiliaryBufferSize(4 bytes)：使用固定值0x00000000
+7. AuxiliaryBuffer(1 byte)：使用固定值0x00
+
+响应body体也是一个紧凑排列的二进制buffer，其结构如下：
+
+1. StatusCode(4 bytes)：小端序表示的一个无符号整型数
+2. ErrorCode(4 bytes)：小端序表示的一个无符号整型数
+3. PollsMax(4 bytes)：小端序表示的一个无符号整型数
+4. RetryCount(4 bytes)：小端序表示的一个无符号整型数
+5. RetryDelay(4 bytes)：小端序表示的一个无符号整型数
+6. DnPrefix：类型是`null-terminated ASCII string`
+7. DisplayName：类型是`null-terminated Unicode string`

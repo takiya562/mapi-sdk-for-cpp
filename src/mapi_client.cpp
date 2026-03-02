@@ -1,0 +1,279 @@
+#include "mapi_client.h"
+#include <curl/curl.h>
+#include <cstring>
+#include <random>
+#include <sstream>
+#include <iomanip>
+
+namespace mapi {
+
+// Callback function for libcurl to write response data
+static size_t WriteCallback(void* contents, size_t size, size_t nmemb, void* userp) {
+    size_t totalSize = size * nmemb;
+    std::vector<uint8_t>* buffer = static_cast<std::vector<uint8_t>*>(userp);
+    
+    const uint8_t* data = static_cast<const uint8_t*>(contents);
+    buffer->insert(buffer->end(), data, data + totalSize);
+    
+    return totalSize;
+}
+
+MAPIClient::MAPIClient()
+    : m_curl(nullptr)
+    , m_clientInfoCounter(0)
+    , m_requestIdCounter(0)
+    , m_clientApplication("MAPI-SDK-CPP/1.0")
+{
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+    m_curl = curl_easy_init();
+    
+    // Generate GUIDs for this client instance
+    m_clientGuid = GenerateGUID();
+    m_sessionGuid = GenerateGUID();
+}
+
+MAPIClient::~MAPIClient() {
+    if (m_curl) {
+        curl_easy_cleanup(m_curl);
+    }
+    curl_global_cleanup();
+}
+
+MAPIResult MAPIClient::Initialize(const std::string& domain,
+                                 const std::string& username,
+                                 const std::string& password,
+                                 const std::string& serverUrl) {
+    if (domain.empty() || username.empty() || password.empty() || serverUrl.empty()) {
+        return MAPIResult::E_INVALID_PARAMETER;
+    }
+    
+    m_domain = domain;
+    m_username = username;
+    m_password = password;
+    m_serverUrl = serverUrl;
+    
+    return MAPIResult::SUCCESS;
+}
+
+void MAPIClient::SetClientApplication(const std::string& clientApp) {
+    m_clientApplication = clientApp;
+}
+
+std::string MAPIClient::GenerateGUID() {
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<> dis(0, 15);
+    std::uniform_int_distribution<> dis2(8, 11);
+    
+    std::stringstream ss;
+    ss << std::hex << std::uppercase;
+    ss << "{";
+    
+    for (int i = 0; i < 8; i++) ss << dis(gen);
+    ss << "-";
+    for (int i = 0; i < 4; i++) ss << dis(gen);
+    ss << "-4"; // Version 4 UUID
+    for (int i = 0; i < 3; i++) ss << dis(gen);
+    ss << "-";
+    ss << dis2(gen); // Variant
+    for (int i = 0; i < 3; i++) ss << dis(gen);
+    ss << "-";
+    for (int i = 0; i < 12; i++) ss << dis(gen);
+    
+    ss << "}";
+    return ss.str();
+}
+
+void MAPIClient::BuildHeaders(const std::string& requestType, ::curl_slist** headers) {
+    // Content-Type
+    *headers = curl_slist_append(*headers, "Content-Type: application/mapi-http");
+    
+    // X-ClientInfo
+    std::string clientInfo = "X-ClientInfo: " + m_clientGuid + ":" + 
+                            std::to_string(++m_clientInfoCounter);
+    *headers = curl_slist_append(*headers, clientInfo.c_str());
+    
+    // X-RequestId
+    std::string requestId = "X-RequestId: " + m_sessionGuid + ":" + 
+                           std::to_string(++m_requestIdCounter);
+    *headers = curl_slist_append(*headers, requestId.c_str());
+    
+    // X-ClientApplication
+    std::string clientApp = "X-ClientApplication: " + m_clientApplication;
+    *headers = curl_slist_append(*headers, clientApp.c_str());
+    
+    // X-RequestType
+    std::string reqType = "X-RequestType: " + requestType;
+    *headers = curl_slist_append(*headers, reqType.c_str());
+}
+
+std::vector<uint8_t> MAPIClient::BuildConnectRequest(const std::string& userDN) {
+    std::vector<uint8_t> buffer;
+    
+    // 1. UserDN (null-terminated ASCII string)
+    buffer.insert(buffer.end(), userDN.begin(), userDN.end());
+    buffer.push_back(0x00);
+    
+    // 2. Flag (4 bytes): 0x00000000
+    uint32_t flag = 0x00000000;
+    buffer.push_back(flag & 0xFF);
+    buffer.push_back((flag >> 8) & 0xFF);
+    buffer.push_back((flag >> 16) & 0xFF);
+    buffer.push_back((flag >> 24) & 0xFF);
+    
+    // 3. DefaultCodePage (4 bytes): 0x00A80300
+    uint32_t codePage = 0x00A80300;
+    buffer.push_back(codePage & 0xFF);
+    buffer.push_back((codePage >> 8) & 0xFF);
+    buffer.push_back((codePage >> 16) & 0xFF);
+    buffer.push_back((codePage >> 24) & 0xFF);
+    
+    // 4. LcidSort (4 bytes): 0x00040800
+    uint32_t lcidSort = 0x00040800;
+    buffer.push_back(lcidSort & 0xFF);
+    buffer.push_back((lcidSort >> 8) & 0xFF);
+    buffer.push_back((lcidSort >> 16) & 0xFF);
+    buffer.push_back((lcidSort >> 24) & 0xFF);
+    
+    // 5. LcidString (4 bytes): 0x00040800
+    uint32_t lcidString = 0x00040800;
+    buffer.push_back(lcidString & 0xFF);
+    buffer.push_back((lcidString >> 8) & 0xFF);
+    buffer.push_back((lcidString >> 16) & 0xFF);
+    buffer.push_back((lcidString >> 24) & 0xFF);
+    
+    // 6. AuxiliaryBufferSize (4 bytes): 0x00000000
+    uint32_t auxSize = 0x00000000;
+    buffer.push_back(auxSize & 0xFF);
+    buffer.push_back((auxSize >> 8) & 0xFF);
+    buffer.push_back((auxSize >> 16) & 0xFF);
+    buffer.push_back((auxSize >> 24) & 0xFF);
+    
+    // 7. AuxiliaryBuffer (1 byte): 0x00
+    buffer.push_back(0x00);
+    
+    return buffer;
+}
+
+MAPIResult MAPIClient::ParseConnectResponse(const std::vector<uint8_t>& responseData,
+                                           ConnectResponse& response) {
+    if (responseData.size() < 20) {
+        return MAPIResult::FAIL;
+    }
+    
+    size_t offset = 0;
+    
+    // 1. StatusCode (4 bytes, little-endian)
+    response.statusCode = responseData[offset] |
+                         (responseData[offset + 1] << 8) |
+                         (responseData[offset + 2] << 16) |
+                         (responseData[offset + 3] << 24);
+    offset += 4;
+    
+    // 2. ErrorCode (4 bytes, little-endian)
+    response.errorCode = responseData[offset] |
+                        (responseData[offset + 1] << 8) |
+                        (responseData[offset + 2] << 16) |
+                        (responseData[offset + 3] << 24);
+    offset += 4;
+    
+    // 3. PollsMax (4 bytes, little-endian)
+    response.pollsMax = responseData[offset] |
+                       (responseData[offset + 1] << 8) |
+                       (responseData[offset + 2] << 16) |
+                       (responseData[offset + 3] << 24);
+    offset += 4;
+    
+    // 4. RetryCount (4 bytes, little-endian)
+    response.retryCount = responseData[offset] |
+                         (responseData[offset + 1] << 8) |
+                         (responseData[offset + 2] << 16) |
+                         (responseData[offset + 3] << 24);
+    offset += 4;
+    
+    // 5. RetryDelay (4 bytes, little-endian)
+    response.retryDelay = responseData[offset] |
+                         (responseData[offset + 1] << 8) |
+                         (responseData[offset + 2] << 16) |
+                         (responseData[offset + 3] << 24);
+    offset += 4;
+    
+    // 6. DnPrefix (null-terminated ASCII string)
+    std::string dnPrefix;
+    while (offset < responseData.size() && responseData[offset] != 0x00) {
+        dnPrefix.push_back(static_cast<char>(responseData[offset]));
+        offset++;
+    }
+    offset++; // Skip null terminator
+    response.dnPrefix = dnPrefix;
+    
+    // 7. DisplayName (null-terminated Unicode string)
+    std::wstring displayName;
+    while (offset + 1 < responseData.size()) {
+        wchar_t wch = responseData[offset] | (responseData[offset + 1] << 8);
+        if (wch == 0x0000) {
+            break;
+        }
+        displayName.push_back(wch);
+        offset += 2;
+    }
+    response.displayName = displayName;
+    
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::Connect(const std::string& userDN, ConnectResponse& response) {
+    if (!m_curl) {
+        return MAPIResult::FAIL;
+    }
+    
+    if (userDN.empty()) {
+        return MAPIResult::E_INVALID_PARAMETER;
+    }
+    
+    // Build request body
+    std::vector<uint8_t> requestBody = BuildConnectRequest(userDN);
+    
+    // Build headers
+    ::curl_slist* headers = nullptr;
+    BuildHeaders("Connect", &headers);
+    
+    // Configure CURL
+    std::string credentials = m_domain + "\\" + m_username + ":" + m_password;
+    curl_easy_setopt(m_curl, CURLOPT_URL, m_serverUrl.c_str());
+    curl_easy_setopt(m_curl, CURLOPT_HTTPAUTH, CURLAUTH_NEGOTIATE);
+    curl_easy_setopt(m_curl, CURLOPT_USERPWD, credentials.c_str());
+    curl_easy_setopt(m_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(m_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(m_curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(m_curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(m_curl, CURLOPT_POSTFIELDS, requestBody.data());
+    curl_easy_setopt(m_curl, CURLOPT_POSTFIELDSIZE, requestBody.size());
+    
+    // Setup response buffer
+    std::vector<uint8_t> responseBuffer;
+    curl_easy_setopt(m_curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(m_curl, CURLOPT_WRITEDATA, &responseBuffer);
+    
+    // Perform request
+    CURLcode res = curl_easy_perform(m_curl);
+    
+    // Cleanup headers
+    curl_slist_free_all(headers);
+    
+    if (res != CURLE_OK) {
+        return MAPIResult::E_NETWORK_ERROR;
+    }
+    
+    // Check HTTP status code
+    long httpCode = 0;
+    curl_easy_getinfo(m_curl, CURLINFO_RESPONSE_CODE, &httpCode);
+    if (httpCode != 200) {
+        return MAPIResult::E_AUTH_FAILED;
+    }
+    
+    // Parse response
+    return ParseConnectResponse(responseBuffer, response);
+}
+
+} // namespace mapi
