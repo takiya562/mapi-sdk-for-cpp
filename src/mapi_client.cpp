@@ -221,7 +221,7 @@ std::vector<uint8_t> MAPIClient::BuildRopBuffer(const std::vector<uint8_t>& payl
 }
 
 std::vector<uint8_t> MAPIClient::BuildPayload(const std::vector<uint8_t>& ropsList,
-                                              uint32_t serverObjectHandle) {
+                                              const std::vector<uint32_t>& serverObjectHandleTable) {
     std::vector<uint8_t> buffer;
 
     // 1. RopSize (2 bytes, little-endian): size of RopSize(2) + RopsList
@@ -232,11 +232,13 @@ std::vector<uint8_t> MAPIClient::BuildPayload(const std::vector<uint8_t>& ropsLi
     // 2. RopsList
     buffer.insert(buffer.end(), ropsList.begin(), ropsList.end());
 
-    // 3. ServerObjectHandleTable (4 bytes)
-    buffer.push_back(serverObjectHandle & 0xFF);
-    buffer.push_back((serverObjectHandle >> 8) & 0xFF);
-    buffer.push_back((serverObjectHandle >> 16) & 0xFF);
-    buffer.push_back((serverObjectHandle >> 24) & 0xFF);
+    // 3. ServerObjectHandleTable (array of 4-byte unsigned integers, little-endian)
+    for (uint32_t handle : serverObjectHandleTable) {
+        buffer.push_back(handle & 0xFF);
+        buffer.push_back((handle >> 8) & 0xFF);
+        buffer.push_back((handle >> 16) & 0xFF);
+        buffer.push_back((handle >> 24) & 0xFF);
+    }
 
     return buffer;
 }
@@ -530,7 +532,8 @@ MAPIResult MAPIClient::Connect(const std::string& userDN, ConnectResponse& respo
 }
 
 MAPIResult MAPIClient::Logon(const std::string& essdn, uint8_t logonId,
-                            uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                            uint8_t outputHandleIndex,
+                            const std::vector<uint32_t>& serverObjectHandleTable,
                             ExecuteResponse& response) {
     if (essdn.empty()) {
         return MAPIResult::E_INVALID_PARAMETER;
@@ -538,7 +541,7 @@ MAPIResult MAPIClient::Logon(const std::string& essdn, uint8_t logonId,
 
     // Build: ropsList -> payload -> ropBuffer -> requestBody
     auto ropsList = BuildLogonRopsList(essdn, logonId, outputHandleIndex);
-    auto payload = BuildPayload(ropsList, serverObjectHandle);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
     auto ropBuffer = BuildRopBuffer(payload);
     auto requestBody = BuildExecuteRequest(ropBuffer);
 
@@ -552,7 +555,7 @@ MAPIResult MAPIClient::Logon(const std::string& essdn, uint8_t logonId,
 }
 
 MAPIResult MAPIClient::GetPropertiesSpecific(uint8_t logonId, uint8_t inputHandleIndex,
-                                            uint32_t serverObjectHandle,
+                                            const std::vector<uint32_t>& serverObjectHandleTable,
                                             const std::vector<PropertyTag>& propertyTags,
                                             ExecuteResponse& response) {
     if (propertyTags.empty()) {
@@ -560,7 +563,7 @@ MAPIResult MAPIClient::GetPropertiesSpecific(uint8_t logonId, uint8_t inputHandl
     }
 
     auto ropsList = BuildGetPropertiesSpecificRopsList(logonId, inputHandleIndex, propertyTags);
-    auto payload = BuildPayload(ropsList, serverObjectHandle);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
     auto ropBuffer = BuildRopBuffer(payload);
     auto requestBody = BuildExecuteRequest(ropBuffer);
 
@@ -574,7 +577,8 @@ MAPIResult MAPIClient::GetPropertiesSpecific(uint8_t logonId, uint8_t inputHandl
 }
 
 MAPIResult MAPIClient::OpenMessage(uint8_t logonId, uint8_t inputHandleIndex,
-                                  uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                                  uint8_t outputHandleIndex,
+                                  const std::vector<uint32_t>& serverObjectHandleTable,
                                   const std::vector<uint8_t>& folderId,
                                   const std::vector<uint8_t>& messageId,
                                   ExecuteResponse& response) {
@@ -584,7 +588,7 @@ MAPIResult MAPIClient::OpenMessage(uint8_t logonId, uint8_t inputHandleIndex,
 
     auto ropsList = BuildOpenMessageRopsList(logonId, inputHandleIndex,
                                             outputHandleIndex, folderId, messageId);
-    auto payload = BuildPayload(ropsList, serverObjectHandle);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
     auto ropBuffer = BuildRopBuffer(payload);
     auto requestBody = BuildExecuteRequest(ropBuffer);
 
@@ -691,14 +695,16 @@ MAPIResult MAPIClient::ParseResponseRopBuffer(const std::vector<uint8_t>& ropBuf
                            ropBuffer.begin() + offset + ropsListSize);
     offset += ropsListSize;
 
-    // 2.3 ServerObjectHandleTable (4 bytes)
-    if (ropBuffer.size() - offset < 4) {
-        return MAPIResult::FAIL;
+    // 2.3 ServerObjectHandleTable (remaining bytes, array of 4-byte unsigned integers)
+    payload.serverObjectHandleTable.clear();
+    while (offset + 3 < ropBuffer.size()) {
+        uint32_t handle = ropBuffer[offset] |
+                         (ropBuffer[offset + 1] << 8) |
+                         (ropBuffer[offset + 2] << 16) |
+                         (ropBuffer[offset + 3] << 24);
+        payload.serverObjectHandleTable.push_back(handle);
+        offset += 4;
     }
-    payload.serverObjectHandle = ropBuffer[offset] |
-                                (ropBuffer[offset + 1] << 8) |
-                                (ropBuffer[offset + 2] << 16) |
-                                (ropBuffer[offset + 3] << 24);
 
     return MAPIResult::SUCCESS;
 }

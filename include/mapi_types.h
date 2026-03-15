@@ -45,7 +45,7 @@ struct RpcHeaderExt {
 struct RopPayload {
     uint16_t ropSize;
     std::vector<uint8_t> ropsList;
-    uint32_t serverObjectHandle;
+    std::vector<uint32_t> serverObjectHandleTable;
 };
 
 // Execute Response common part

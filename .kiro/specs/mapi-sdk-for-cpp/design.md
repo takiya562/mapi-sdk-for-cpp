@@ -97,7 +97,7 @@ Payload是一个紧凑排列的二进制buffer，其结构如下：
 
 1. RopSize(2 bytes)：小端序表示的一个无符号整数，包含标识RopSize+RopsList的长度
 2. RopsList：类型为字节数组
-3. ServerObjectHandleTable(4 bytes)：用于表示被RopBuffer引用的Server object handle
+3. ServerObjectHandleTable：用于表示被RopBuffer引用的Server object handle。类型是一个数组，元素是长度为4字节的无符号整型数，小端序。RopsList之后剩余部分均为ServerObjectHanldeTable的元素
 
 根据上述结构，需要一个公共方法，其入参为`ropsList`和`serverObjectHandle`，用于构造Payload
 
@@ -233,3 +233,17 @@ OpenMessage RopsList是一个紧凑排列的二进制buffer，其结构如下：
 9. RecipientColumns：忽略不解析
 10. RowCount(1 bytes)：忽略不解析
 11. RecipientRows：忽略不解析
+
+### GetAttachment请求
+
+GetAttachment RopsList是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopId(1 byte)：固定值0x21
+2. LogonId(1 byte)：类型为无符号整型数，标识关联的登录会话
+3. InputHandleIndex(1 byte)：类型为无符号整型数，标识引用的句柄在Server object handle table中的索引位置
+4. OutputHandleIndex(1 byte)：类型为无符号整型数，标识输出的句柄在Server object handle table中的索引位置
+5. TableFlags：使用Standard，固定值0x00
+
+### GetAttachment请求响应RopsList结构
+
+1. 

@@ -26,18 +26,20 @@ public:
 
     // Logon to mailbox
     MAPIResult Logon(const std::string& essdn, uint8_t logonId,
-                    uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                    uint8_t outputHandleIndex,
+                    const std::vector<uint32_t>& serverObjectHandleTable,
                     ExecuteResponse& response);
 
     // GetPropertiesSpecific
     MAPIResult GetPropertiesSpecific(uint8_t logonId, uint8_t inputHandleIndex,
-                                    uint32_t serverObjectHandle,
+                                    const std::vector<uint32_t>& serverObjectHandleTable,
                                     const std::vector<PropertyTag>& propertyTags,
                                     ExecuteResponse& response);
 
     // OpenMessage
     MAPIResult OpenMessage(uint8_t logonId, uint8_t inputHandleIndex,
-                          uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                          uint8_t outputHandleIndex,
+                          const std::vector<uint32_t>& serverObjectHandleTable,
                           const std::vector<uint8_t>& folderId,
                           const std::vector<uint8_t>& messageId,
                           ExecuteResponse& response);
@@ -61,9 +63,9 @@ private:
     // Build RopBuffer from payload (RPCHEADEREXT is auto-generated)
     std::vector<uint8_t> BuildRopBuffer(const std::vector<uint8_t>& payload);
 
-    // Build Payload from ropsList and serverObjectHandle
+    // Build Payload from ropsList and serverObjectHandleTable
     std::vector<uint8_t> BuildPayload(const std::vector<uint8_t>& ropsList,
-                                     uint32_t serverObjectHandle);
+                                     const std::vector<uint32_t>& serverObjectHandleTable);
 
     // Build Logon RopsList
     std::vector<uint8_t> BuildLogonRopsList(const std::string& essdn,
