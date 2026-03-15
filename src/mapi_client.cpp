@@ -155,13 +155,52 @@ std::vector<uint8_t> MAPIClient::BuildConnectRequest(const std::string& userDN) 
     return buffer;
 }
 
-MAPIResult MAPIClient::ParseConnectResponse(const std::vector<uint8_t>& responseData,
-                                           ConnectResponse& response) {
-    if (responseData.size() < 20) {
-        return MAPIResult::FAIL;
+size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
+                                      std::string& commonResponse) {
+    commonResponse.clear();
+    size_t offset = 0;
+    
+    while (offset < responseData.size()) {
+        // Find the end of current line (0x0D 0x0A)
+        size_t lineStart = offset;
+        while (offset + 1 < responseData.size()) {
+            if (responseData[offset] == 0x0D && responseData[offset + 1] == 0x0A) {
+                break;
+            }
+            offset++;
+        }
+        
+        // Extract line content (excluding 0x0D0A)
+        std::string line(responseData.begin() + lineStart, responseData.begin() + offset);
+        
+        // Skip past 0x0D0A
+        if (offset + 1 < responseData.size()) {
+            offset += 2;
+        }
+        
+        // Empty line means end of common part
+        if (line.empty()) {
+            break;
+        }
+        
+        if (!commonResponse.empty()) {
+            commonResponse += "\r\n";
+        }
+        commonResponse += line;
     }
     
-    size_t offset = 0;
+    return offset;
+}
+
+MAPIResult MAPIClient::ParseConnectResponse(const std::vector<uint8_t>& responseData,
+                                           ConnectResponse& response) {
+    // Step 1: Parse common response part
+    size_t offset = ParseCommonResponse(responseData, response.commonResponse);
+    
+    // Step 2: Parse binary body
+    if (responseData.size() - offset < 20) {
+        return MAPIResult::FAIL;
+    }
     
     // 1. StatusCode (4 bytes, little-endian)
     response.statusCode = responseData[offset] |

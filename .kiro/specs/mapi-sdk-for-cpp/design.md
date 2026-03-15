@@ -27,6 +27,13 @@ curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 4. X-ClientApplication：该参数作为参数由调用方传入
 5. X-RequestType：该参数作为参数由调用方传入
 
+## 公共响应结果解析
+
+1. 所有请求的响应结果都含有公共部分
+2. 公共部分由多行字符串组成，每行以二进制`0x0D0A`结尾
+3. 空行表示公共部分的结束
+4. 这一部分先简单保存到响应结果的`commonResponse`字段中
+
 ## Connect接口
 
 接口入参为`UserDN`，其类型是`null-terminated ASCII string`

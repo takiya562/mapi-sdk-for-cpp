@@ -17,6 +17,7 @@ enum class MAPIResult : uint32_t {
 
 // Connect Response Structure
 struct ConnectResponse {
+    std::string commonResponse;  // 公共响应部分（多行文本）
     uint32_t statusCode;
     uint32_t errorCode;
     uint32_t pollsMax;

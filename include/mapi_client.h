@@ -37,6 +37,11 @@ private:
     // Build Connect request body
     std::vector<uint8_t> BuildConnectRequest(const std::string& userDN);
     
+    // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
+    // Returns the offset where the binary body starts
+    size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,
+                              std::string& commonResponse);
+
     // Parse Connect response body
     MAPIResult ParseConnectResponse(const std::vector<uint8_t>& responseData,
                                    ConnectResponse& response);
