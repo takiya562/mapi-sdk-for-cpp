@@ -241,6 +241,47 @@ std::vector<uint8_t> MAPIClient::BuildPayload(const std::vector<uint8_t>& ropsLi
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildLogonRopsList(const std::string& essdn,
+                                                    uint8_t logonId,
+                                                    uint8_t outputHandleIndex) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0xFE
+    buffer.push_back(0xFE);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. OutputHandleIndex (1 byte)
+    buffer.push_back(outputHandleIndex);
+
+    // 4. LogonFlags (1 byte): fixed 0x01 - private mailbox
+    buffer.push_back(0x01);
+
+    // 5. OpenFlags (4 bytes): fixed 0x0C040021
+    buffer.push_back(0x0C);
+    buffer.push_back(0x04);
+    buffer.push_back(0x00);
+    buffer.push_back(0x21);
+
+    // 6. StoreState (4 bytes): fixed 0x00000000
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+
+    // 7. EssdnSize (2 bytes, little-endian): length of Essdn including null terminator
+    uint16_t essdnSize = static_cast<uint16_t>(essdn.size() + 1);
+    buffer.push_back(essdnSize & 0xFF);
+    buffer.push_back((essdnSize >> 8) & 0xFF);
+
+    // 8. Essdn (null-terminated ASCII string)
+    buffer.insert(buffer.end(), essdn.begin(), essdn.end());
+    buffer.push_back(0x00);
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -347,22 +388,17 @@ MAPIResult MAPIClient::ParseConnectResponse(const std::vector<uint8_t>& response
     return MAPIResult::SUCCESS;
 }
 
-MAPIResult MAPIClient::Connect(const std::string& userDN, ConnectResponse& response) {
+MAPIResult MAPIClient::SendRequest(const std::string& requestType,
+                                  const std::vector<uint8_t>& requestBody,
+                                  std::vector<uint8_t>& responseBuffer) {
     if (!m_curl) {
         return MAPIResult::FAIL;
     }
-    
-    if (userDN.empty()) {
-        return MAPIResult::E_INVALID_PARAMETER;
-    }
-    
-    // Build request body
-    std::vector<uint8_t> requestBody = BuildConnectRequest(userDN);
-    
+
     // Build headers
     ::curl_slist* headers = nullptr;
-    BuildHeaders("Connect", &headers);
-    
+    BuildHeaders(requestType, &headers);
+
     // Configure CURL
     std::string credentials = m_domain + "\\" + m_username + ":" + m_password;
     curl_easy_setopt(m_curl, CURLOPT_URL, m_serverUrl.c_str());
@@ -374,31 +410,72 @@ MAPIResult MAPIClient::Connect(const std::string& userDN, ConnectResponse& respo
     curl_easy_setopt(m_curl, CURLOPT_POST, 1L);
     curl_easy_setopt(m_curl, CURLOPT_POSTFIELDS, requestBody.data());
     curl_easy_setopt(m_curl, CURLOPT_POSTFIELDSIZE, requestBody.size());
-    
+
     // Setup response buffer
-    std::vector<uint8_t> responseBuffer;
+    responseBuffer.clear();
     curl_easy_setopt(m_curl, CURLOPT_WRITEFUNCTION, WriteCallback);
     curl_easy_setopt(m_curl, CURLOPT_WRITEDATA, &responseBuffer);
-    
+
     // Perform request
     CURLcode res = curl_easy_perform(m_curl);
-    
+
     // Cleanup headers
     curl_slist_free_all(headers);
-    
+
     if (res != CURLE_OK) {
         return MAPIResult::E_NETWORK_ERROR;
     }
-    
+
     // Check HTTP status code
     long httpCode = 0;
     curl_easy_getinfo(m_curl, CURLINFO_RESPONSE_CODE, &httpCode);
     if (httpCode != 200) {
         return MAPIResult::E_AUTH_FAILED;
     }
-    
-    // Parse response
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::Connect(const std::string& userDN, ConnectResponse& response) {
+    if (userDN.empty()) {
+        return MAPIResult::E_INVALID_PARAMETER;
+    }
+
+    std::vector<uint8_t> requestBody = BuildConnectRequest(userDN);
+    std::vector<uint8_t> responseBuffer;
+
+    MAPIResult result = SendRequest("Connect", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
     return ParseConnectResponse(responseBuffer, response);
+}
+
+MAPIResult MAPIClient::Logon(const std::string& essdn, uint8_t logonId,
+                            uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                            LogonResponse& response) {
+    if (essdn.empty()) {
+        return MAPIResult::E_INVALID_PARAMETER;
+    }
+
+    // Build: ropsList -> payload -> ropBuffer -> requestBody
+    auto ropsList = BuildLogonRopsList(essdn, logonId, outputHandleIndex);
+    auto payload = BuildPayload(ropsList, serverObjectHandle);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    // Parse common response, store remaining binary body
+    size_t bodyOffset = ParseCommonResponse(responseBuffer, response.commonResponse);
+    response.rawBody.assign(responseBuffer.begin() + bodyOffset, responseBuffer.end());
+
+    return MAPIResult::SUCCESS;
 }
 
 } // namespace mapi

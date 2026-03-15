@@ -24,6 +24,11 @@ public:
     // Connect to Exchange server
     MAPIResult Connect(const std::string& userDN, ConnectResponse& response);
 
+    // Logon to mailbox
+    MAPIResult Logon(const std::string& essdn, uint8_t logonId,
+                    uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                    LogonResponse& response);
+
     // Set client application name
     void SetClientApplication(const std::string& clientApp);
 
@@ -47,6 +52,11 @@ private:
     std::vector<uint8_t> BuildPayload(const std::vector<uint8_t>& ropsList,
                                      uint32_t serverObjectHandle);
 
+    // Build Logon RopsList
+    std::vector<uint8_t> BuildLogonRopsList(const std::string& essdn,
+                                           uint8_t logonId,
+                                           uint8_t outputHandleIndex);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,
@@ -55,6 +65,11 @@ private:
     // Parse Connect response body
     MAPIResult ParseConnectResponse(const std::vector<uint8_t>& responseData,
                                    ConnectResponse& response);
+
+    // Send HTTP request and get response
+    MAPIResult SendRequest(const std::string& requestType,
+                          const std::vector<uint8_t>& requestBody,
+                          std::vector<uint8_t>& responseBuffer);
 
 private:
     CURL* m_curl;

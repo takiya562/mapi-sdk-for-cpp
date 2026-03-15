@@ -100,3 +100,18 @@ Payload是一个紧凑排列的二进制buffer，其结构如下：
 3. ServerObjectHandleTable(4 bytes)：用于表示被RopBuffer引用的Server object handle
 
 根据上述结构，需要一个公共方法，其入参为`ropsList`和`serverObjectHandle`，用于构造Payload
+
+### Logon请求
+
+Logon RopsList是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopId(1 byte)：小端序表示的无符号整数，使用固定值0xFE
+2. LogonId(1 byte)：小端序表示的无符号整数
+3. OutputHandleIndex(1 byte)：小端序表述的无符号整数，标识输出的Server object在Server object handle table中的存储位置
+4. LogonFlags(1 byte)：使用固定值0x01，标识登录私密邮箱
+5. OpenFlags(4 bytes)：使用固定值0x0C040021
+6. StoreState(4 bytes)：使用固定值0x00000000
+7. EssdnSize(2 bytes)：标识Essdn的长度
+8. Essdn：类型是`null-terminated ASCII string`，标识当前登录的邮箱
+
+根据上述结构，需要一个方法，其入参为`essdn`、`logonId`和`outputHandleIndex`，用于构造LogonRopList

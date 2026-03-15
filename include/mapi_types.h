@@ -27,4 +27,10 @@ struct ConnectResponse {
     std::wstring displayName;
 };
 
+// Logon Response Structure
+struct LogonResponse {
+    std::string commonResponse;
+    std::vector<uint8_t> rawBody;  // 原始二进制响应体，后续按需解析
+};
+
 } // namespace mapi
