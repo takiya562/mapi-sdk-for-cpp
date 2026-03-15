@@ -27,7 +27,7 @@ public:
     // Logon to mailbox
     MAPIResult Logon(const std::string& essdn, uint8_t logonId,
                     uint8_t outputHandleIndex, uint32_t serverObjectHandle,
-                    LogonResponse& response);
+                    ExecuteResponse& response);
 
     // Set client application name
     void SetClientApplication(const std::string& clientApp);
@@ -65,6 +65,19 @@ private:
     // Parse Connect response body
     MAPIResult ParseConnectResponse(const std::vector<uint8_t>& responseData,
                                    ConnectResponse& response);
+
+    // Parse Execute-type response common part
+    MAPIResult ParseExecuteResponse(const std::vector<uint8_t>& responseData,
+                                   ExecuteResponse& response);
+
+    // Parse response RopBuffer into RPCHEADEREXT + Payload
+    MAPIResult ParseResponseRopBuffer(const std::vector<uint8_t>& ropBuffer,
+                                     RpcHeaderExt& headerExt,
+                                     RopPayload& payload);
+
+    // Parse Logon response RopsList
+    MAPIResult ParseLogonRopsList(const std::vector<uint8_t>& ropsList,
+                                 LogonRopsListResponse& logonResponse);
 
     // Send HTTP request and get response
     MAPIResult SendRequest(const std::string& requestType,

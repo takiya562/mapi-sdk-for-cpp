@@ -115,3 +115,37 @@ Logon RopsList是一个紧凑排列的二进制buffer，其结构如下：
 8. Essdn：类型是`null-terminated ASCII string`，标识当前登录的邮箱
 
 根据上述结构，需要一个方法，其入参为`essdn`、`logonId`和`outputHandleIndex`，用于构造LogonRopList
+
+### 响应体公共部分结构
+
+Execute类型的请求体是一个紧凑排列的二进制buffer，其结构如下：
+
+1. MetaTags和AdditionalHeaders：这两部分以`0x0D0A`分割成多行，当遇到一个空行时标识结束。其中AdditionalHeaders通常以`X-`开头
+2. StatusCode(4 bytes)：小端序表示的无符号整数
+3. ErrorCode(4 bytes)：小端序表示的无符号整数
+4. Flags(4 bytes)：固定值0x00000000
+5. RopBufferSize(4 bytes)：小端序表示的无符号整数，标识RopBuffer的长度
+6. RopBuffer：类型为二进制数组，长度由RopBufferSize标识
+7. AuxiliaryBufferSize(4 bytes)：暂时忽略此字段的解析
+8. AuxiliaryBuffer：暂时忽略这个Buffer的解析
+
+根据上述结构，需要一个公共方法，用于解析Execute类型请求的公共部分
+
+### 响应体中RopBuffer及其内部的RPCHEADREEXT、Payload的结构
+
+这一部分与请求体的RopBuffer、RPCHEADREEXT、Payload一致
+
+### Logon请求响应RopsList结构
+
+1. RopId(1 byte)：类型为无符号整型数，标识Rop请求的类型
+2. OutputHandleIndex(1 byte)：类型为无符号整型数，标识请求输出的Server object句柄在Server object handle table的索引位置
+3. ReturnValue(4 byte)：固定为0x00000000
+4. LogonFlags(1 byte)：标识logon的类型
+5. FolderIds(104 bytes)：这部分跳过，不解析
+6. ResponseFlags(1 byte)：标识邮箱的状态
+7. MailboxGuid(16 bytes)：邮箱的唯一标识id
+8. ReplId(2 bytes)：本次登录的replica ID
+9. ReplGuid(16 bytes)：replica ID对应的GUID
+10. LogonTime(8 bytes)：忽略不解析
+11. GwartTime(8 bytes)：忽略不解析
+12. StoreState(4 bytes)：忽略不解析

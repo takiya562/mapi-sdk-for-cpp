@@ -454,7 +454,7 @@ MAPIResult MAPIClient::Connect(const std::string& userDN, ConnectResponse& respo
 
 MAPIResult MAPIClient::Logon(const std::string& essdn, uint8_t logonId,
                             uint8_t outputHandleIndex, uint32_t serverObjectHandle,
-                            LogonResponse& response) {
+                            ExecuteResponse& response) {
     if (essdn.empty()) {
         return MAPIResult::E_INVALID_PARAMETER;
     }
@@ -471,9 +471,167 @@ MAPIResult MAPIClient::Logon(const std::string& essdn, uint8_t logonId,
         return result;
     }
 
-    // Parse common response, store remaining binary body
-    size_t bodyOffset = ParseCommonResponse(responseBuffer, response.commonResponse);
-    response.rawBody.assign(responseBuffer.begin() + bodyOffset, responseBuffer.end());
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
+MAPIResult MAPIClient::ParseExecuteResponse(const std::vector<uint8_t>& responseData,
+                                            ExecuteResponse& response) {
+    // 1. Parse MetaTags and AdditionalHeaders (text lines ending with 0x0D0A, empty line terminates)
+    size_t offset = ParseCommonResponse(responseData, response.commonResponse);
+
+    // Need at least 16 bytes for StatusCode + ErrorCode + Flags + RopBufferSize
+    if (responseData.size() - offset < 16) {
+        return MAPIResult::FAIL;
+    }
+
+    // 2. StatusCode (4 bytes, little-endian)
+    response.statusCode = responseData[offset] |
+                         (responseData[offset + 1] << 8) |
+                         (responseData[offset + 2] << 16) |
+                         (responseData[offset + 3] << 24);
+    offset += 4;
+
+    // 3. ErrorCode (4 bytes, little-endian)
+    response.errorCode = responseData[offset] |
+                        (responseData[offset + 1] << 8) |
+                        (responseData[offset + 2] << 16) |
+                        (responseData[offset + 3] << 24);
+    offset += 4;
+
+    // 4. Flags (4 bytes): fixed 0x00000000
+    response.flags = responseData[offset] |
+                    (responseData[offset + 1] << 8) |
+                    (responseData[offset + 2] << 16) |
+                    (responseData[offset + 3] << 24);
+    offset += 4;
+
+    // 5. RopBufferSize (4 bytes, little-endian)
+    uint32_t ropBufferSize = responseData[offset] |
+                            (responseData[offset + 1] << 8) |
+                            (responseData[offset + 2] << 16) |
+                            (responseData[offset + 3] << 24);
+    offset += 4;
+
+    // 6. RopBuffer
+    if (responseData.size() - offset < ropBufferSize) {
+        return MAPIResult::FAIL;
+    }
+    response.ropBuffer.assign(responseData.begin() + offset,
+                              responseData.begin() + offset + ropBufferSize);
+
+    // 7 & 8. AuxiliaryBufferSize and AuxiliaryBuffer are ignored
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseResponseRopBuffer(const std::vector<uint8_t>& ropBuffer,
+                                              RpcHeaderExt& headerExt,
+                                              RopPayload& payload) {
+    if (ropBuffer.size() < 8) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RPCHEADEREXT
+    // 1.1 Version (2 bytes)
+    headerExt.version = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+    offset += 2;
+
+    // 1.2 Flags (2 bytes)
+    headerExt.flags = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+    offset += 2;
+
+    // 1.3 Size (2 bytes, little-endian)
+    headerExt.size = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+    offset += 2;
+
+    // 1.4 SizeActual (2 bytes, little-endian)
+    headerExt.sizeActual = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+    offset += 2;
+
+    // 2. Payload
+    if (ropBuffer.size() - offset < headerExt.size) {
+        return MAPIResult::FAIL;
+    }
+
+    // 2.1 RopSize (2 bytes, little-endian)
+    payload.ropSize = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+    offset += 2;
+
+    // 2.2 RopsList (RopSize - 2 bytes, since RopSize includes itself)
+    uint16_t ropsListSize = payload.ropSize - 2;
+    if (ropBuffer.size() - offset < ropsListSize) {
+        return MAPIResult::FAIL;
+    }
+    payload.ropsList.assign(ropBuffer.begin() + offset,
+                           ropBuffer.begin() + offset + ropsListSize);
+    offset += ropsListSize;
+
+    // 2.3 ServerObjectHandleTable (4 bytes)
+    if (ropBuffer.size() - offset < 4) {
+        return MAPIResult::FAIL;
+    }
+    payload.serverObjectHandle = ropBuffer[offset] |
+                                (ropBuffer[offset + 1] << 8) |
+                                (ropBuffer[offset + 2] << 16) |
+                                (ropBuffer[offset + 3] << 24);
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseLogonRopsList(const std::vector<uint8_t>& ropsList,
+                                          LogonRopsListResponse& logonResponse) {
+    // Minimum size: 1+1+4+1+104+1+16+2+16+8+8+4 = 166 bytes
+    if (ropsList.size() < 166) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    logonResponse.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. OutputHandleIndex (1 byte)
+    logonResponse.outputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes)
+    logonResponse.returnValue = ropsList[offset] |
+                               (ropsList[offset + 1] << 8) |
+                               (ropsList[offset + 2] << 16) |
+                               (ropsList[offset + 3] << 24);
+    offset += 4;
+
+    // 4. LogonFlags (1 byte)
+    logonResponse.logonFlags = ropsList[offset];
+    offset += 1;
+
+    // 5. FolderIds (104 bytes) - skip
+    offset += 104;
+
+    // 6. ResponseFlags (1 byte)
+    logonResponse.responseFlags = ropsList[offset];
+    offset += 1;
+
+    // 7. MailboxGuid (16 bytes)
+    logonResponse.mailboxGuid.assign(ropsList.begin() + offset,
+                                    ropsList.begin() + offset + 16);
+    offset += 16;
+
+    // 8. ReplId (2 bytes, little-endian)
+    logonResponse.replId = ropsList[offset] | (ropsList[offset + 1] << 8);
+    offset += 2;
+
+    // 9. ReplGuid (16 bytes)
+    logonResponse.replGuid.assign(ropsList.begin() + offset,
+                                 ropsList.begin() + offset + 16);
+    offset += 16;
+
+    // 10. LogonTime (8 bytes) - ignored
+    // 11. GwartTime (8 bytes) - ignored
+    // 12. StoreState (4 bytes) - ignored
 
     return MAPIResult::SUCCESS;
 }
