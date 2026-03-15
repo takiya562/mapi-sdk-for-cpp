@@ -119,4 +119,23 @@ struct GetPropertiesSpecificRopsListResponse {
     std::vector<uint8_t> rowData;  // raw property data
 };
 
+// TypedString - used in OpenMessage response
+// StringType: 0x00=no string present, 0x01=empty string, 0x02=null-terminated 8-bit, 0x03=null-terminated 8-bit reduced, 0x04=null-terminated Unicode
+struct TypedString {
+    uint8_t stringType;
+    std::string value;
+};
+
+// OpenMessage response RopsList parsed result
+struct OpenMessageRopsListResponse {
+    uint8_t ropId;
+    uint8_t outputHandleIndex;
+    uint32_t returnValue;
+    bool hasNamedProperties;
+    TypedString subjectPrefix;
+    TypedString normalizedSubject;
+    uint16_t recipientCount;
+    // ColumnCount, RecipientColumns, RowCount, RecipientRows - ignored
+};
+
 } // namespace mapi

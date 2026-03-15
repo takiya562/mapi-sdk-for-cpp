@@ -35,6 +35,13 @@ public:
                                     const std::vector<PropertyTag>& propertyTags,
                                     ExecuteResponse& response);
 
+    // OpenMessage
+    MAPIResult OpenMessage(uint8_t logonId, uint8_t inputHandleIndex,
+                          uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                          const std::vector<uint8_t>& folderId,
+                          const std::vector<uint8_t>& messageId,
+                          ExecuteResponse& response);
+
     // Set client application name
     void SetClientApplication(const std::string& clientApp);
 
@@ -68,6 +75,13 @@ private:
                                                            uint8_t inputHandleIndex,
                                                            const std::vector<PropertyTag>& propertyTags);
 
+    // Build OpenMessage RopsList
+    std::vector<uint8_t> BuildOpenMessageRopsList(uint8_t logonId,
+                                                 uint8_t inputHandleIndex,
+                                                 uint8_t outputHandleIndex,
+                                                 const std::vector<uint8_t>& folderId,
+                                                 const std::vector<uint8_t>& messageId);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,
@@ -93,6 +107,14 @@ private:
     // Parse GetPropertiesSpecific response RopsList
     MAPIResult ParseGetPropertiesSpecificRopsList(const std::vector<uint8_t>& ropsList,
                                                  GetPropertiesSpecificRopsListResponse& response);
+
+    // Parse OpenMessage response RopsList
+    MAPIResult ParseOpenMessageRopsList(const std::vector<uint8_t>& ropsList,
+                                       OpenMessageRopsListResponse& response);
+
+    // Parse TypedString from buffer at given offset, returns updated offset
+    size_t ParseTypedString(const std::vector<uint8_t>& data, size_t offset,
+                           TypedString& typedString);
 
     // Send HTTP request and get response
     MAPIResult SendRequest(const std::string& requestType,

@@ -324,6 +324,41 @@ std::vector<uint8_t> MAPIClient::BuildGetPropertiesSpecificRopsList(uint8_t logo
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildOpenMessageRopsList(uint8_t logonId,
+                                                         uint8_t inputHandleIndex,
+                                                         uint8_t outputHandleIndex,
+                                                         const std::vector<uint8_t>& folderId,
+                                                         const std::vector<uint8_t>& messageId) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0x03
+    buffer.push_back(0x03);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. InputHandleIndex (1 byte)
+    buffer.push_back(inputHandleIndex);
+
+    // 4. OutputHandleIndex (1 byte)
+    buffer.push_back(outputHandleIndex);
+
+    // 5. CodePageId (2 bytes): fixed 0xFF0F
+    buffer.push_back(0xFF);
+    buffer.push_back(0x0F);
+
+    // 6. FolderId (8 bytes)
+    buffer.insert(buffer.end(), folderId.begin(), folderId.end());
+
+    // 7. OpenModeFlags (1 byte): fixed 0x00
+    buffer.push_back(0x00);
+
+    // 8. MessageId (8 bytes)
+    buffer.insert(buffer.end(), messageId.begin(), messageId.end());
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -538,6 +573,30 @@ MAPIResult MAPIClient::GetPropertiesSpecific(uint8_t logonId, uint8_t inputHandl
     return ParseExecuteResponse(responseBuffer, response);
 }
 
+MAPIResult MAPIClient::OpenMessage(uint8_t logonId, uint8_t inputHandleIndex,
+                                  uint8_t outputHandleIndex, uint32_t serverObjectHandle,
+                                  const std::vector<uint8_t>& folderId,
+                                  const std::vector<uint8_t>& messageId,
+                                  ExecuteResponse& response) {
+    if (folderId.size() != 8 || messageId.size() != 8) {
+        return MAPIResult::E_INVALID_PARAMETER;
+    }
+
+    auto ropsList = BuildOpenMessageRopsList(logonId, inputHandleIndex,
+                                            outputHandleIndex, folderId, messageId);
+    auto payload = BuildPayload(ropsList, serverObjectHandle);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
 MAPIResult MAPIClient::ParseExecuteResponse(const std::vector<uint8_t>& responseData,
                                             ExecuteResponse& response) {
     // 1. Parse MetaTags and AdditionalHeaders (text lines ending with 0x0D0A, empty line terminates)
@@ -726,6 +785,92 @@ MAPIResult MAPIClient::ParseGetPropertiesSpecificRopsList(const std::vector<uint
 
     // 4. RowData (remaining bytes)
     response.rowData.assign(ropsList.begin() + offset, ropsList.end());
+
+    return MAPIResult::SUCCESS;
+}
+
+size_t MAPIClient::ParseTypedString(const std::vector<uint8_t>& data, size_t offset,
+                                   TypedString& typedString) {
+    typedString.stringType = data[offset];
+    offset += 1;
+    typedString.value.clear();
+
+    switch (typedString.stringType) {
+        case 0x00: // No string present
+        case 0x01: // Empty string
+            break;
+        case 0x02: // Null-terminated 8-bit string
+        case 0x03: // Null-terminated 8-bit reduced string
+            while (offset < data.size() && data[offset] != 0x00) {
+                typedString.value.push_back(static_cast<char>(data[offset]));
+                offset++;
+            }
+            if (offset < data.size()) offset++; // Skip null terminator
+            break;
+        case 0x04: // Null-terminated Unicode string
+            while (offset + 1 < data.size()) {
+                uint16_t wch = data[offset] | (data[offset + 1] << 8);
+                if (wch == 0x0000) {
+                    offset += 2;
+                    break;
+                }
+                // Simple UTF-16 to UTF-8 for ASCII range
+                if (wch < 0x80) {
+                    typedString.value.push_back(static_cast<char>(wch));
+                } else {
+                    typedString.value.push_back('?'); // Simplified conversion
+                }
+                offset += 2;
+            }
+            break;
+    }
+
+    return offset;
+}
+
+MAPIResult MAPIClient::ParseOpenMessageRopsList(const std::vector<uint8_t>& ropsList,
+                                                OpenMessageRopsListResponse& response) {
+    // Minimum: RopId(1) + OutputHandleIndex(1) + ReturnValue(4) = 6 bytes
+    if (ropsList.size() < 6) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    response.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. OutputHandleIndex (1 byte)
+    response.outputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes)
+    response.returnValue = ropsList[offset] |
+                          (ropsList[offset + 1] << 8) |
+                          (ropsList[offset + 2] << 16) |
+                          (ropsList[offset + 3] << 24);
+    offset += 4;
+
+    if (response.returnValue != 0x00000000) {
+        return MAPIResult::FAIL;
+    }
+
+    // 4. HasNamedProperties (1 byte)
+    response.hasNamedProperties = (ropsList[offset] != 0);
+    offset += 1;
+
+    // 5. SubjectPrefix (TypedString)
+    offset = ParseTypedString(ropsList, offset, response.subjectPrefix);
+
+    // 6. NormalizedSubject (TypedString)
+    offset = ParseTypedString(ropsList, offset, response.normalizedSubject);
+
+    // 7. RecipientCount (2 bytes, little-endian)
+    response.recipientCount = ropsList[offset] | (ropsList[offset + 1] << 8);
+    offset += 2;
+
+    // 8-11. ColumnCount, RecipientColumns, RowCount, RecipientRows - ignored
 
     return MAPIResult::SUCCESS;
 }

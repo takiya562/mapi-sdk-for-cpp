@@ -206,3 +206,30 @@ PropertyType枚举：
 2. InputHandleIndex(1 byte)：无符号整型数，与请求的InputHandleIndex一致
 3. ReturnValue(4 bytes)：固定为0x00000000
 4. RowData：获取的属性内容
+
+### OpenMessage请求
+
+OpenMessage RopsList是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopId(1 byte)：无符号整型数，固定为0x03
+2. LogonId(1 byte)：类型为无符号整型数，标识关联的登录会话
+3. InputHandleIndex(1 byte)：类型为无符号整型数，标识引用的句柄在Server object handle table中的索引位置
+4. OutputHandleIndex(1 byte)：类型为无符号整型数，标识输出的句柄在Server object handle table中的索引位置
+5. CodePageId(2 bytes)：固定为0xFF0F
+6. FolderId(8 bytes)：标识需要打开的Message所在的文件还
+7. OpenModeFlags(1 byte)：固定为0x00
+8. MessageId(8 bytes)：标识需要打开的Message
+
+### OpenMessage请求响应RopsList结构
+
+1. RopId(1 byte)：无符号整型数，固定为0x03
+2. OutputHandleIndex(1 byte)：类型为无符号整型数，标识输出的句柄在Server object handle table中的索引位置
+3. ReturnValue(4 bytes)：固定值0x00000000
+4. HasNamedProperties(1 byte)：类型为布尔值，标识Message是否带有命名的属性
+5. SubjectPrefix：类型为TypedString，标识标题的前缀
+6. NormalizedSubject：类型为TypedString，标识标准化的标题
+7. RecipientCount(2 bytes)：小端序表示的无符号整型数，表示收件人数量
+8. ColumnCount(2 bytes)：忽略不解析
+9. RecipientColumns：忽略不解析
+10. RowCount(1 bytes)：忽略不解析
+11. RecipientRows：忽略不解析
