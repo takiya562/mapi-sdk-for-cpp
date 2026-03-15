@@ -36,7 +36,10 @@ private:
     
     // Build Connect request body
     std::vector<uint8_t> BuildConnectRequest(const std::string& userDN);
-    
+
+    // Build Execute-type request body (common for Logon, GetPropertiesSpecific, OpenMessage, etc.)
+    std::vector<uint8_t> BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,

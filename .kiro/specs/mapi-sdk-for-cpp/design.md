@@ -57,3 +57,18 @@ curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 5. RetryDelay(4 bytes)：小端序表示的一个无符号整型数
 6. DnPrefix：类型是`null-terminated ASCII string`
 7. DisplayName：类型是`null-terminated Unicode string`
+
+## Executer类型请求
+
+### 请求体构成
+
+Execute类型的请求体是一个紧凑排列的二进制buffer，其结构如下：
+
+1. Flags(4 bytes)：使用固定值0x01000000，表示不对请求体进行压缩
+2. RopBufferSize(4 bytes)：小端序表示的一个无符号整数，标识请求RopBuffer的大小
+3. RopBuffer：类型为字节数组
+4. MaxRopOut(4 bytes)：小端序表示的一个无符号整数，标识请求成功响应结果的最大大小，使用固定值0x07800000
+5. AuxiliaryBufferSize(4 bytes)：使用固定值0x00000000
+6. AuxiliaryBuffer(1 byte)：使用固定值0x00
+
+根据上述结构，需要一个公共方法，其入参为`ropBuffer`，用于构造Execute类型的请求体

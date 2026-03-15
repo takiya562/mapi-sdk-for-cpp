@@ -155,6 +155,44 @@ std::vector<uint8_t> MAPIClient::BuildConnectRequest(const std::string& userDN) 
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer) {
+    std::vector<uint8_t> buffer;
+
+    // 1. Flags (4 bytes): fixed value 0x01000000
+    buffer.push_back(0x01);
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+
+    // 2. RopBufferSize (4 bytes, little-endian)
+    uint32_t ropSize = static_cast<uint32_t>(ropBuffer.size());
+    buffer.push_back(ropSize & 0xFF);
+    buffer.push_back((ropSize >> 8) & 0xFF);
+    buffer.push_back((ropSize >> 16) & 0xFF);
+    buffer.push_back((ropSize >> 24) & 0xFF);
+
+    // 3. RopBuffer
+    buffer.insert(buffer.end(), ropBuffer.begin(), ropBuffer.end());
+
+    // 4. MaxRopOut (4 bytes): fixed value 0x07800000
+    buffer.push_back(0x07);
+    buffer.push_back(0x80);
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+
+    // 5. AuxiliaryBufferSize (4 bytes): 0x00000000
+    uint32_t auxSize = 0x00000000;
+    buffer.push_back(auxSize & 0xFF);
+    buffer.push_back((auxSize >> 8) & 0xFF);
+    buffer.push_back((auxSize >> 16) & 0xFF);
+    buffer.push_back((auxSize >> 24) & 0xFF);
+
+    // 6. AuxiliaryBuffer (1 byte): 0x00
+    buffer.push_back(0x00);
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
