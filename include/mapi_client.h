@@ -40,6 +40,13 @@ private:
     // Build Execute-type request body (common for Logon, GetPropertiesSpecific, OpenMessage, etc.)
     std::vector<uint8_t> BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer);
 
+    // Build RopBuffer from payload (RPCHEADEREXT is auto-generated)
+    std::vector<uint8_t> BuildRopBuffer(const std::vector<uint8_t>& payload);
+
+    // Build Payload from ropsList and serverObjectHandle
+    std::vector<uint8_t> BuildPayload(const std::vector<uint8_t>& ropsList,
+                                     uint32_t serverObjectHandle);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,

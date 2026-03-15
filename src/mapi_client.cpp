@@ -193,6 +193,54 @@ std::vector<uint8_t> MAPIClient::BuildExecuteRequest(const std::vector<uint8_t>&
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildRopBuffer(const std::vector<uint8_t>& payload) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RPCHEADEREXT
+    // 1.1 Version (2 bytes): fixed 0x0000
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+
+    // 1.2 Flags (2 bytes): fixed 0x0400 - last header, no compression, no encoding
+    buffer.push_back(0x04);
+    buffer.push_back(0x00);
+
+    // 1.3 Size (2 bytes, little-endian): payload length
+    uint16_t payloadSize = static_cast<uint16_t>(payload.size());
+    buffer.push_back(payloadSize & 0xFF);
+    buffer.push_back((payloadSize >> 8) & 0xFF);
+
+    // 1.4 SizeActual (2 bytes, little-endian): same as Size (no compression)
+    buffer.push_back(payloadSize & 0xFF);
+    buffer.push_back((payloadSize >> 8) & 0xFF);
+
+    // 2. Payload
+    buffer.insert(buffer.end(), payload.begin(), payload.end());
+
+    return buffer;
+}
+
+std::vector<uint8_t> MAPIClient::BuildPayload(const std::vector<uint8_t>& ropsList,
+                                              uint32_t serverObjectHandle) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopSize (2 bytes, little-endian): size of RopSize(2) + RopsList
+    uint16_t ropSize = static_cast<uint16_t>(2 + ropsList.size());
+    buffer.push_back(ropSize & 0xFF);
+    buffer.push_back((ropSize >> 8) & 0xFF);
+
+    // 2. RopsList
+    buffer.insert(buffer.end(), ropsList.begin(), ropsList.end());
+
+    // 3. ServerObjectHandleTable (4 bytes)
+    buffer.push_back(serverObjectHandle & 0xFF);
+    buffer.push_back((serverObjectHandle >> 8) & 0xFF);
+    buffer.push_back((serverObjectHandle >> 16) & 0xFF);
+    buffer.push_back((serverObjectHandle >> 24) & 0xFF);
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();

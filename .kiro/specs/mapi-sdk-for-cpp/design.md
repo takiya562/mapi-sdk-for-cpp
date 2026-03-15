@@ -58,7 +58,7 @@ curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 6. DnPrefix：类型是`null-terminated ASCII string`
 7. DisplayName：类型是`null-terminated Unicode string`
 
-## Executer类型请求
+## Execute类型请求
 
 ### 请求体构成
 
@@ -72,3 +72,31 @@ Execute类型的请求体是一个紧凑排列的二进制buffer，其结构如�
 6. AuxiliaryBuffer(1 byte)：使用固定值0x00
 
 根据上述结构，需要一个公共方法，其入参为`ropBuffer`，用于构造Execute类型的请求体
+
+### RopBuffer构成
+
+RopBuffer是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RPCHEADEREXT：提供Payload相关的元信息
+2. Payload：不同的Rop请求的请求体，类型为字节数组
+
+根据上述结构，需要一个公共方法，其入参为`rpcHeaderExt`和`payload`，用于构造RopBuffer
+
+### RCPHEADEREXT
+
+RCPHEADEREXT是一个紧凑排列的二进制buffer，其结构如下：
+
+1. Version(2 bytes)：使用固定值0x0000
+2. Flags(2 bytes)：使用固定值0x0400，标识这是最后最后一个头信息，且Payload没有被压缩也没有被编码
+3. Size(2 bytes)：小端序表示的一个无符号整数，标识Payload的长度
+4. SizeActual(2 bytes)：因为我们这里没有对Payload进行压缩，所以与Size相等
+
+### Payload
+
+Payload是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopSize(2 bytes)：小端序表示的一个无符号整数，包含标识RopSize+RopsList的长度
+2. RopsList：类型为字节数组
+3. ServerObjectHandleTable(4 bytes)：用于表示被RopBuffer引用的Server object handle
+
+根据上述结构，需要一个公共方法，其入参为`ropsList`和`serverObjectHandle`，用于构造Payload
