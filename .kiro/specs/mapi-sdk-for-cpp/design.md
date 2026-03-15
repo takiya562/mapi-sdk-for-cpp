@@ -234,9 +234,9 @@ OpenMessage RopsList是一个紧凑排列的二进制buffer，其结构如下：
 10. RowCount(1 bytes)：忽略不解析
 11. RecipientRows：忽略不解析
 
-### GetAttachment请求
+### GetAttachmentTable请求
 
-GetAttachment RopsList是一个紧凑排列的二进制buffer，其结构如下：
+GetAttachmentTable RopsList是一个紧凑排列的二进制buffer，其结构如下：
 
 1. RopId(1 byte)：固定值0x21
 2. LogonId(1 byte)：类型为无符号整型数，标识关联的登录会话
@@ -244,6 +244,8 @@ GetAttachment RopsList是一个紧凑排列的二进制buffer，其结构如下�
 4. OutputHandleIndex(1 byte)：类型为无符号整型数，标识输出的句柄在Server object handle table中的索引位置
 5. TableFlags：使用Standard，固定值0x00
 
-### GetAttachment请求响应RopsList结构
+### GetAttachmentTable请求响应RopsList结构
 
-1. 
+1. RopId(1 byte)：固定值0x21
+2. OutputHandleIndex(1 byte)：类型为无符号整型数，标识输出的句柄在Server object handle table中的索引位置
+3. ReturnValue(4 byte)：小端序表示的无符号整型数，标识ROP的状态

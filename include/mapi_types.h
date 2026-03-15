@@ -138,4 +138,11 @@ struct OpenMessageRopsListResponse {
     // ColumnCount, RecipientColumns, RowCount, RecipientRows - ignored
 };
 
+// GetAttachmentTable response RopsList parsed result
+struct GetAttachmentTableRopsListResponse {
+    uint8_t ropId;
+    uint8_t outputHandleIndex;
+    uint32_t returnValue;
+};
+
 } // namespace mapi

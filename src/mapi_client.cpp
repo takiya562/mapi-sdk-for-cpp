@@ -361,6 +361,29 @@ std::vector<uint8_t> MAPIClient::BuildOpenMessageRopsList(uint8_t logonId,
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildGetAttachmentTableRopsList(uint8_t logonId,
+                                                                uint8_t inputHandleIndex,
+                                                                uint8_t outputHandleIndex) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0x21
+    buffer.push_back(0x21);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. InputHandleIndex (1 byte)
+    buffer.push_back(inputHandleIndex);
+
+    // 4. OutputHandleIndex (1 byte)
+    buffer.push_back(outputHandleIndex);
+
+    // 5. TableFlags (1 byte): Standard, fixed 0x00
+    buffer.push_back(0x00);
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -588,6 +611,24 @@ MAPIResult MAPIClient::OpenMessage(uint8_t logonId, uint8_t inputHandleIndex,
 
     auto ropsList = BuildOpenMessageRopsList(logonId, inputHandleIndex,
                                             outputHandleIndex, folderId, messageId);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
+MAPIResult MAPIClient::GetAttachmentTable(uint8_t logonId, uint8_t inputHandleIndex,
+                                         uint8_t outputHandleIndex,
+                                         const std::vector<uint32_t>& serverObjectHandleTable,
+                                         ExecuteResponse& response) {
+    auto ropsList = BuildGetAttachmentTableRopsList(logonId, inputHandleIndex, outputHandleIndex);
     auto payload = BuildPayload(ropsList, serverObjectHandleTable);
     auto ropBuffer = BuildRopBuffer(payload);
     auto requestBody = BuildExecuteRequest(ropBuffer);
@@ -877,6 +918,32 @@ MAPIResult MAPIClient::ParseOpenMessageRopsList(const std::vector<uint8_t>& rops
     offset += 2;
 
     // 8-11. ColumnCount, RecipientColumns, RowCount, RecipientRows - ignored
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseGetAttachmentTableRopsList(const std::vector<uint8_t>& ropsList,
+                                                      GetAttachmentTableRopsListResponse& response) {
+    // Minimum: RopId(1) + OutputHandleIndex(1) + ReturnValue(4) = 6 bytes
+    if (ropsList.size() < 6) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    response.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. OutputHandleIndex (1 byte)
+    response.outputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes, little-endian)
+    response.returnValue = ropsList[offset] |
+                          (ropsList[offset + 1] << 8) |
+                          (ropsList[offset + 2] << 16) |
+                          (ropsList[offset + 3] << 24);
 
     return MAPIResult::SUCCESS;
 }
