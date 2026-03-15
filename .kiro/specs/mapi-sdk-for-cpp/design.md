@@ -101,21 +101,6 @@ Payload是一个紧凑排列的二进制buffer，其结构如下：
 
 根据上述结构，需要一个公共方法，其入参为`ropsList`和`serverObjectHandle`，用于构造Payload
 
-### Logon请求
-
-Logon RopsList是一个紧凑排列的二进制buffer，其结构如下：
-
-1. RopId(1 byte)：小端序表示的无符号整数，使用固定值0xFE
-2. LogonId(1 byte)：小端序表示的无符号整数
-3. OutputHandleIndex(1 byte)：小端序表述的无符号整数，标识输出的Server object在Server object handle table中的存储位置
-4. LogonFlags(1 byte)：使用固定值0x01，标识登录私密邮箱
-5. OpenFlags(4 bytes)：使用固定值0x0C040021
-6. StoreState(4 bytes)：使用固定值0x00000000
-7. EssdnSize(2 bytes)：标识Essdn的长度
-8. Essdn：类型是`null-terminated ASCII string`，标识当前登录的邮箱
-
-根据上述结构，需要一个方法，其入参为`essdn`、`logonId`和`outputHandleIndex`，用于构造LogonRopList
-
 ### 响应体公共部分结构
 
 Execute类型的请求体是一个紧凑排列的二进制buffer，其结构如下：
@@ -135,6 +120,21 @@ Execute类型的请求体是一个紧凑排列的二进制buffer，其结构如�
 
 这一部分与请求体的RopBuffer、RPCHEADREEXT、Payload一致
 
+### Logon请求
+
+Logon RopsList是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopId(1 byte)：小端序表示的无符号整数，使用固定值0xFE
+2. LogonId(1 byte)：小端序表示的无符号整数
+3. OutputHandleIndex(1 byte)：小端序表述的无符号整数，标识输出的Server object在Server object handle table中的存储位置
+4. LogonFlags(1 byte)：使用固定值0x01，标识登录私密邮箱
+5. OpenFlags(4 bytes)：使用固定值0x0C040021
+6. StoreState(4 bytes)：使用固定值0x00000000
+7. EssdnSize(2 bytes)：标识Essdn的长度
+8. Essdn：类型是`null-terminated ASCII string`，标识当前登录的邮箱
+
+根据上述结构，需要一个方法，其入参为`essdn`、`logonId`和`outputHandleIndex`，用于构造LogonRopList
+
 ### Logon请求响应RopsList结构
 
 1. RopId(1 byte)：类型为无符号整型数，标识Rop请求的类型
@@ -149,3 +149,60 @@ Execute类型的请求体是一个紧凑排列的二进制buffer，其结构如�
 10. LogonTime(8 bytes)：忽略不解析
 11. GwartTime(8 bytes)：忽略不解析
 12. StoreState(4 bytes)：忽略不解析
+
+### GetPropertiesSpecific请求
+
+GetProperteisSpecific RopList是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopId(1 byte)：类型为无符号整型数，固定值0x07
+2. LogonId(1 byte)：类型为无符号整型数，标识关联的登录会话
+3. IputHandleIndex(1 byte)：类型为无符号整型数，标识引用的句柄在Server object handle table中的索引位置
+4. PropertySizeLimit(2 bytes)：固定值0x0000
+5. WantUnicode(2 bytes)：固定值0x0000
+6. PropertyTagCount(2 bytes)：小端序表示的无符号整型数，标识查询的属性个数
+7. ProptertyTags：标识待获取的属性，类型是一个数组，元素数量有PropertyTagCount决定，每个元素的类型为PropertyTag
+
+PropertyTag的结构如下：
+
+1. PropertyType(2 bytes)：小端序表示的无符号整型数，用于标识属性类型
+2. PropertyeId(2 bytes)：小端序表示的无符号整型数，用于标识属性id
+
+PropertyType枚举：
+
+1. PtypInteger16: 0x0002
+2. PtypInteger32: 0x0003
+3. PtypFloating32: 0x0004
+4. PtypFloating64: 0x0005
+5. PtypCurrency: 0x0006
+6. PtypFloatingTime: 0x0007
+7. PtypErrorCode: 0x000A
+8. PtypBoolean: 0x000B
+9. PtypInteger64: 0x0014
+10. PtypString: 0x001F
+11. PtypString8: 0x001E
+12. PtypTime: 0x0040
+13. PtypGuid: 0x0048
+14. PtypServerId: 0x00FB
+15. PtypRestriction: 0x00FD
+16. PtypRuleAction: 0x00FE
+17. PtypBinary: 0x0102
+18. PtypMultipleInteger16: 0x1002
+19. PtypMultipleInteger32: 0x1003
+20. PtypMultipleFolating32: 0x1004
+21. PtypMultipleFloating64: 0x1005
+22. PtypMultipleFloatingTime: 0x1007
+23. PtypMultipleInteger64: 0x1014
+24. PtypMultipleString: 0x101F
+25. PytpMultipleString8: 0x101E
+26. PtypMultipleTime: 0x1040
+27. PtypMultipleBinary: 0x1102
+28. PtypUnspecified: 0x0000
+29. PtypNull: 0x0001
+30. PtypObject: 0x000D
+
+### GetPropertiesSpecific请求响应RopsList结构
+
+1. RopId(1 byte)：无符号整型数，固定为0x07
+2. InputHandleIndex(1 byte)：无符号整型数，与请求的InputHandleIndex一致
+3. ReturnValue(4 bytes)：固定为0x00000000
+4. RowData：获取的属性内容

@@ -71,4 +71,52 @@ struct LogonRopsListResponse {
     // LogonTime, GwartTime, StoreState - ignored
 };
 
+// Property Type enumeration
+enum class PtypType : uint16_t {
+    PtypUnspecified       = 0x0000,
+    PtypNull              = 0x0001,
+    PtypInteger16         = 0x0002,
+    PtypInteger32         = 0x0003,
+    PtypFloating32        = 0x0004,
+    PtypFloating64        = 0x0005,
+    PtypCurrency          = 0x0006,
+    PtypFloatingTime      = 0x0007,
+    PtypErrorCode         = 0x000A,
+    PtypBoolean           = 0x000B,
+    PtypObject            = 0x000D,
+    PtypInteger64         = 0x0014,
+    PtypString8           = 0x001E,
+    PtypString            = 0x001F,
+    PtypTime              = 0x0040,
+    PtypGuid              = 0x0048,
+    PtypServerId          = 0x00FB,
+    PtypRestriction       = 0x00FD,
+    PtypRuleAction        = 0x00FE,
+    PtypBinary            = 0x0102,
+    PtypMultipleInteger16     = 0x1002,
+    PtypMultipleInteger32     = 0x1003,
+    PtypMultipleFloating32    = 0x1004,
+    PtypMultipleFloating64    = 0x1005,
+    PtypMultipleFloatingTime  = 0x1007,
+    PtypMultipleInteger64     = 0x1014,
+    PtypMultipleString8       = 0x101E,
+    PtypMultipleString        = 0x101F,
+    PtypMultipleTime          = 0x1040,
+    PtypMultipleBinary        = 0x1102
+};
+
+// Property Tag
+struct PropertyTag {
+    PtypType propertyType;
+    uint16_t propertyId;
+};
+
+// GetPropertiesSpecific response RopsList parsed result
+struct GetPropertiesSpecificRopsListResponse {
+    uint8_t ropId;
+    uint8_t inputHandleIndex;
+    uint32_t returnValue;
+    std::vector<uint8_t> rowData;  // raw property data
+};
+
 } // namespace mapi

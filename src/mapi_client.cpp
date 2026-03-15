@@ -282,6 +282,48 @@ std::vector<uint8_t> MAPIClient::BuildLogonRopsList(const std::string& essdn,
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildGetPropertiesSpecificRopsList(uint8_t logonId,
+                                                                   uint8_t inputHandleIndex,
+                                                                   const std::vector<PropertyTag>& propertyTags) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0x07
+    buffer.push_back(0x07);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. InputHandleIndex (1 byte)
+    buffer.push_back(inputHandleIndex);
+
+    // 4. PropertySizeLimit (2 bytes): fixed 0x0000
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+
+    // 5. WantUnicode (2 bytes): fixed 0x0000
+    buffer.push_back(0x00);
+    buffer.push_back(0x00);
+
+    // 6. PropertyTagCount (2 bytes, little-endian)
+    uint16_t tagCount = static_cast<uint16_t>(propertyTags.size());
+    buffer.push_back(tagCount & 0xFF);
+    buffer.push_back((tagCount >> 8) & 0xFF);
+
+    // 7. PropertyTags array
+    for (const auto& tag : propertyTags) {
+        // PropertyType (2 bytes, little-endian)
+        uint16_t propType = static_cast<uint16_t>(tag.propertyType);
+        buffer.push_back(propType & 0xFF);
+        buffer.push_back((propType >> 8) & 0xFF);
+
+        // PropertyId (2 bytes, little-endian)
+        buffer.push_back(tag.propertyId & 0xFF);
+        buffer.push_back((tag.propertyId >> 8) & 0xFF);
+    }
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -474,6 +516,28 @@ MAPIResult MAPIClient::Logon(const std::string& essdn, uint8_t logonId,
     return ParseExecuteResponse(responseBuffer, response);
 }
 
+MAPIResult MAPIClient::GetPropertiesSpecific(uint8_t logonId, uint8_t inputHandleIndex,
+                                            uint32_t serverObjectHandle,
+                                            const std::vector<PropertyTag>& propertyTags,
+                                            ExecuteResponse& response) {
+    if (propertyTags.empty()) {
+        return MAPIResult::E_INVALID_PARAMETER;
+    }
+
+    auto ropsList = BuildGetPropertiesSpecificRopsList(logonId, inputHandleIndex, propertyTags);
+    auto payload = BuildPayload(ropsList, serverObjectHandle);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
 MAPIResult MAPIClient::ParseExecuteResponse(const std::vector<uint8_t>& responseData,
                                             ExecuteResponse& response) {
     // 1. Parse MetaTags and AdditionalHeaders (text lines ending with 0x0D0A, empty line terminates)
@@ -632,6 +696,36 @@ MAPIResult MAPIClient::ParseLogonRopsList(const std::vector<uint8_t>& ropsList,
     // 10. LogonTime (8 bytes) - ignored
     // 11. GwartTime (8 bytes) - ignored
     // 12. StoreState (4 bytes) - ignored
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseGetPropertiesSpecificRopsList(const std::vector<uint8_t>& ropsList,
+                                                         GetPropertiesSpecificRopsListResponse& response) {
+    // Minimum: RopId(1) + InputHandleIndex(1) + ReturnValue(4) = 6 bytes
+    if (ropsList.size() < 6) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    response.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. InputHandleIndex (1 byte)
+    response.inputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes)
+    response.returnValue = ropsList[offset] |
+                          (ropsList[offset + 1] << 8) |
+                          (ropsList[offset + 2] << 16) |
+                          (ropsList[offset + 3] << 24);
+    offset += 4;
+
+    // 4. RowData (remaining bytes)
+    response.rowData.assign(ropsList.begin() + offset, ropsList.end());
 
     return MAPIResult::SUCCESS;
 }
