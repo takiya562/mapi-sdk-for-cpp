@@ -419,6 +419,32 @@ std::vector<uint8_t> MAPIClient::BuildSetColumnsRopsList(uint8_t logonId,
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildQueryRowsRopsList(uint8_t logonId,
+                                                       uint8_t inputHandleIndex) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0x15
+    buffer.push_back(0x15);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. InputHandleIndex (1 byte)
+    buffer.push_back(inputHandleIndex);
+
+    // 4. QueryRowsFlags (1 byte): fixed 0x00
+    buffer.push_back(0x00);
+
+    // 5. ForwardRead (1 byte): fixed 0x01
+    buffer.push_back(0x01);
+
+    // 6. RowCount (2 bytes): fixed 0xFFFF
+    buffer.push_back(0xFF);
+    buffer.push_back(0xFF);
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -686,6 +712,23 @@ MAPIResult MAPIClient::SetColumns(uint8_t logonId, uint8_t inputHandleIndex,
     }
 
     auto ropsList = BuildSetColumnsRopsList(logonId, inputHandleIndex, propertyTags);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
+MAPIResult MAPIClient::QueryRows(uint8_t logonId, uint8_t inputHandleIndex,
+                                const std::vector<uint32_t>& serverObjectHandleTable,
+                                ExecuteResponse& response) {
+    auto ropsList = BuildQueryRowsRopsList(logonId, inputHandleIndex);
     auto payload = BuildPayload(ropsList, serverObjectHandleTable);
     auto ropBuffer = BuildRopBuffer(payload);
     auto requestBody = BuildExecuteRequest(ropBuffer);
@@ -1031,6 +1074,44 @@ MAPIResult MAPIClient::ParseSetColumnsRopsList(const std::vector<uint8_t>& ropsL
 
     // 4. TableStatus (1 byte)
     response.tableStatus = static_cast<TableStatus>(ropsList[offset]);
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseQueryRowsRopsList(const std::vector<uint8_t>& ropsList,
+                                             QueryRowsRopsListResponse& response) {
+    // Minimum: RopId(1) + InputHandleIndex(1) + ReturnValue(4) + Origin(1) + RowCount(2) = 9 bytes
+    if (ropsList.size() < 9) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    response.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. InputHandleIndex (1 byte)
+    response.inputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes, little-endian)
+    response.returnValue = ropsList[offset] |
+                          (ropsList[offset + 1] << 8) |
+                          (ropsList[offset + 2] << 16) |
+                          (ropsList[offset + 3] << 24);
+    offset += 4;
+
+    // 4. Origin (1 byte)
+    response.origin = static_cast<Bookmark>(ropsList[offset]);
+    offset += 1;
+
+    // 5. RowCount (2 bytes, little-endian)
+    response.rowCount = ropsList[offset] | (ropsList[offset + 1] << 8);
+    offset += 2;
+
+    // 6. RowData (remaining bytes)
+    response.rowData.assign(ropsList.begin() + offset, ropsList.end());
 
     return MAPIResult::SUCCESS;
 }

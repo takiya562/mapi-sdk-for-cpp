@@ -277,3 +277,23 @@ TableStatus枚举：
 5. TBLSTAT_SETCOL_ERROR: 0x0D
 6. TBLSTAT_RESTRICTING: 0x0E
 7. TBLSTAT_RESTRICT_ERROR: 0x0F
+
+### QueryRows请求
+
+QueryRows RopsList是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopId(1 byte)：固定值0x15
+2. LogonId(1 byte)：类型为无符号整型数，标识关联的登录会话
+3. InputHandleIndex(1 byte)：类型为无符号整型数，标识引用的句柄在Server object handle table中的索引位置
+4. QueryRowsFlags(1 byte)：这里使用固定值0x00
+5. ForwardRead(1 byte)：这里使用固定值0x01
+6. RowCount(2 byte)：这里使用固定值0xFFFF
+
+### QueryRows请求响应RopsList结构
+
+1. RopId(1 byte)：固定值0x12
+2. InputHandleIndex(1 byte)：类型为无符号整型数，标识引用的句柄在Server object handle table中的索引位置
+3. ReturnValue(4 byte)：小端序表示的无符号整型数，标识ROP的状态
+4. Origin(1 byte)：枚举类型Bookmark
+5. RowCount(2 bytes)：小端序表示的无符号整数，标识RowData中属性结构的数量
+6. RowData：一个列表，元素的类型为PropertyRow，直接用二进制数组存储

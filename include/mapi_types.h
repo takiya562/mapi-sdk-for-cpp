@@ -164,4 +164,21 @@ struct SetColumnsRopsListResponse {
     TableStatus tableStatus;
 };
 
+// Bookmark enumeration (used in QueryRows response Origin field)
+enum class Bookmark : uint8_t {
+    BOOKMARK_BEGINNING  = 0x00,
+    BOOKMARK_CURRENT    = 0x01,
+    BOOKMARK_END        = 0x02
+};
+
+// QueryRows response RopsList parsed result
+struct QueryRowsRopsListResponse {
+    uint8_t ropId;
+    uint8_t inputHandleIndex;
+    uint32_t returnValue;
+    Bookmark origin;
+    uint16_t rowCount;
+    std::vector<uint8_t> rowData;  // PropertyRow list as raw binary
+};
+
 } // namespace mapi

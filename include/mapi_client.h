@@ -56,6 +56,11 @@ public:
                          const std::vector<PropertyTag>& propertyTags,
                          ExecuteResponse& response);
 
+    // QueryRows
+    MAPIResult QueryRows(uint8_t logonId, uint8_t inputHandleIndex,
+                        const std::vector<uint32_t>& serverObjectHandleTable,
+                        ExecuteResponse& response);
+
     // Set client application name
     void SetClientApplication(const std::string& clientApp);
 
@@ -106,6 +111,10 @@ private:
                                                 uint8_t inputHandleIndex,
                                                 const std::vector<PropertyTag>& propertyTags);
 
+    // Build QueryRows RopsList
+    std::vector<uint8_t> BuildQueryRowsRopsList(uint8_t logonId,
+                                               uint8_t inputHandleIndex);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,
@@ -143,6 +152,10 @@ private:
     // Parse SetColumns response RopsList
     MAPIResult ParseSetColumnsRopsList(const std::vector<uint8_t>& ropsList,
                                      SetColumnsRopsListResponse& response);
+
+    // Parse QueryRows response RopsList
+    MAPIResult ParseQueryRowsRopsList(const std::vector<uint8_t>& ropsList,
+                                    QueryRowsRopsListResponse& response);
 
     // Parse TypedString from buffer at given offset, returns updated offset
     size_t ParseTypedString(const std::vector<uint8_t>& data, size_t offset,
