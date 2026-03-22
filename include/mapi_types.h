@@ -181,4 +181,19 @@ struct QueryRowsRopsListResponse {
     std::vector<uint8_t> rowData;  // PropertyRow list as raw binary
 };
 
+// OpenAttachment response RopsList parsed result
+struct OpenAttachmentRopsListResponse {
+    uint8_t ropId;
+    uint8_t outputHandleIndex;
+    uint32_t returnValue;
+};
+
+// OpenStream response RopsList parsed result
+struct OpenStreamRopsListResponse {
+    uint8_t ropId;
+    uint8_t outputHandleIndex;
+    uint32_t returnValue;
+    uint32_t streamSize;
+};
+
 } // namespace mapi

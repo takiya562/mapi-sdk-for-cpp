@@ -445,6 +445,67 @@ std::vector<uint8_t> MAPIClient::BuildQueryRowsRopsList(uint8_t logonId,
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildOpenAttachmentRopsList(uint8_t logonId,
+                                                            uint8_t inputHandleIndex,
+                                                            uint8_t outputHandleIndex,
+                                                            uint32_t attachmentId) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0x22
+    buffer.push_back(0x22);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. InputHandleIndex (1 byte)
+    buffer.push_back(inputHandleIndex);
+
+    // 4. OutputHandleIndex (1 byte)
+    buffer.push_back(outputHandleIndex);
+
+    // 5. OpenAttachmentFlags (1 byte): fixed 0x01
+    buffer.push_back(0x01);
+
+    // 6. AttachmentID (4 bytes, little-endian)
+    buffer.push_back(attachmentId & 0xFF);
+    buffer.push_back((attachmentId >> 8) & 0xFF);
+    buffer.push_back((attachmentId >> 16) & 0xFF);
+    buffer.push_back((attachmentId >> 24) & 0xFF);
+
+    return buffer;
+}
+
+std::vector<uint8_t> MAPIClient::BuildOpenStreamRopsList(uint8_t logonId,
+                                                        uint8_t inputHandleIndex,
+                                                        uint8_t outputHandleIndex,
+                                                        const PropertyTag& propertyTag) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0x2B
+    buffer.push_back(0x2B);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. InputHandleIndex (1 byte)
+    buffer.push_back(inputHandleIndex);
+
+    // 4. OutputHandleIndex (1 byte)
+    buffer.push_back(outputHandleIndex);
+
+    // 5. PropertyTag (4 bytes): PropertyType(2 LE) + PropertyId(2 LE)
+    uint16_t propType = static_cast<uint16_t>(propertyTag.propertyType);
+    buffer.push_back(propType & 0xFF);
+    buffer.push_back((propType >> 8) & 0xFF);
+    buffer.push_back(propertyTag.propertyId & 0xFF);
+    buffer.push_back((propertyTag.propertyId >> 8) & 0xFF);
+
+    // 6. OpenModeFlags (1 byte): fixed 0x00
+    buffer.push_back(0x00);
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -729,6 +790,46 @@ MAPIResult MAPIClient::QueryRows(uint8_t logonId, uint8_t inputHandleIndex,
                                 const std::vector<uint32_t>& serverObjectHandleTable,
                                 ExecuteResponse& response) {
     auto ropsList = BuildQueryRowsRopsList(logonId, inputHandleIndex);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
+MAPIResult MAPIClient::OpenAttachment(uint8_t logonId, uint8_t inputHandleIndex,
+                                     uint8_t outputHandleIndex,
+                                     const std::vector<uint32_t>& serverObjectHandleTable,
+                                     uint32_t attachmentId,
+                                     ExecuteResponse& response) {
+    auto ropsList = BuildOpenAttachmentRopsList(logonId, inputHandleIndex,
+                                               outputHandleIndex, attachmentId);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
+MAPIResult MAPIClient::OpenStream(uint8_t logonId, uint8_t inputHandleIndex,
+                                 uint8_t outputHandleIndex,
+                                 const std::vector<uint32_t>& serverObjectHandleTable,
+                                 const PropertyTag& propertyTag,
+                                 ExecuteResponse& response) {
+    auto ropsList = BuildOpenStreamRopsList(logonId, inputHandleIndex,
+                                           outputHandleIndex, propertyTag);
     auto payload = BuildPayload(ropsList, serverObjectHandleTable);
     auto ropBuffer = BuildRopBuffer(payload);
     auto requestBody = BuildExecuteRequest(ropBuffer);
@@ -1112,6 +1213,65 @@ MAPIResult MAPIClient::ParseQueryRowsRopsList(const std::vector<uint8_t>& ropsLi
 
     // 6. RowData (remaining bytes)
     response.rowData.assign(ropsList.begin() + offset, ropsList.end());
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseOpenAttachmentRopsList(const std::vector<uint8_t>& ropsList,
+                                                  OpenAttachmentRopsListResponse& response) {
+    // Minimum: RopId(1) + OutputHandleIndex(1) + ReturnValue(4) = 6 bytes
+    if (ropsList.size() < 6) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    response.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. OutputHandleIndex (1 byte)
+    response.outputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes, little-endian)
+    response.returnValue = ropsList[offset] |
+                          (ropsList[offset + 1] << 8) |
+                          (ropsList[offset + 2] << 16) |
+                          (ropsList[offset + 3] << 24);
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseOpenStreamRopsList(const std::vector<uint8_t>& ropsList,
+                                              OpenStreamRopsListResponse& response) {
+    // Minimum: RopId(1) + OutputHandleIndex(1) + ReturnValue(4) + StreamSize(4) = 10 bytes
+    if (ropsList.size() < 10) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    response.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. OutputHandleIndex (1 byte)
+    response.outputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes, little-endian)
+    response.returnValue = ropsList[offset] |
+                          (ropsList[offset + 1] << 8) |
+                          (ropsList[offset + 2] << 16) |
+                          (ropsList[offset + 3] << 24);
+    offset += 4;
+
+    // 4. StreamSize (4 bytes, little-endian)
+    response.streamSize = ropsList[offset] |
+                         (ropsList[offset + 1] << 8) |
+                         (ropsList[offset + 2] << 16) |
+                         (ropsList[offset + 3] << 24);
 
     return MAPIResult::SUCCESS;
 }

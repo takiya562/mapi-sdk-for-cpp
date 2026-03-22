@@ -61,6 +61,20 @@ public:
                         const std::vector<uint32_t>& serverObjectHandleTable,
                         ExecuteResponse& response);
 
+    // OpenAttachment
+    MAPIResult OpenAttachment(uint8_t logonId, uint8_t inputHandleIndex,
+                             uint8_t outputHandleIndex,
+                             const std::vector<uint32_t>& serverObjectHandleTable,
+                             uint32_t attachmentId,
+                             ExecuteResponse& response);
+
+    // OpenStream
+    MAPIResult OpenStream(uint8_t logonId, uint8_t inputHandleIndex,
+                         uint8_t outputHandleIndex,
+                         const std::vector<uint32_t>& serverObjectHandleTable,
+                         const PropertyTag& propertyTag,
+                         ExecuteResponse& response);
+
     // Set client application name
     void SetClientApplication(const std::string& clientApp);
 
@@ -115,6 +129,18 @@ private:
     std::vector<uint8_t> BuildQueryRowsRopsList(uint8_t logonId,
                                                uint8_t inputHandleIndex);
 
+    // Build OpenAttachment RopsList
+    std::vector<uint8_t> BuildOpenAttachmentRopsList(uint8_t logonId,
+                                                    uint8_t inputHandleIndex,
+                                                    uint8_t outputHandleIndex,
+                                                    uint32_t attachmentId);
+
+    // Build OpenStream RopsList
+    std::vector<uint8_t> BuildOpenStreamRopsList(uint8_t logonId,
+                                                uint8_t inputHandleIndex,
+                                                uint8_t outputHandleIndex,
+                                                const PropertyTag& propertyTag);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,
@@ -156,6 +182,14 @@ private:
     // Parse QueryRows response RopsList
     MAPIResult ParseQueryRowsRopsList(const std::vector<uint8_t>& ropsList,
                                     QueryRowsRopsListResponse& response);
+
+    // Parse OpenAttachment response RopsList
+    MAPIResult ParseOpenAttachmentRopsList(const std::vector<uint8_t>& ropsList,
+                                          OpenAttachmentRopsListResponse& response);
+
+    // Parse OpenStream response RopsList
+    MAPIResult ParseOpenStreamRopsList(const std::vector<uint8_t>& ropsList,
+                                      OpenStreamRopsListResponse& response);
 
     // Parse TypedString from buffer at given offset, returns updated offset
     size_t ParseTypedString(const std::vector<uint8_t>& data, size_t offset,
