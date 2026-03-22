@@ -249,3 +249,31 @@ GetAttachmentTable RopsList是一个紧凑排列的二进制buffer，其结构�
 1. RopId(1 byte)：固定值0x21
 2. OutputHandleIndex(1 byte)：类型为无符号整型数，标识输出的句柄在Server object handle table中的索引位置
 3. ReturnValue(4 byte)：小端序表示的无符号整型数，标识ROP的状态
+
+### SetColumns请求
+
+SetColunms RopsList是一个紧凑排列的二进制buffer，其结构如下：
+
+1. RopId(1 byte)：固定值0x12
+2. LogonId(1 byte)：类型为无符号整型数，标识关联的登录会话
+3. InputHandleIndex(1 byte)：类型为无符号整型数，标识引用的句柄在Server object handle table中的索引位置
+4. SetColumnsFlags(1 byte)：使用固定值0x00
+5. PropertyTagCount(2 bytes)：小端序表示的无符号整数，表示PropertyTags的数量
+6. PropertyTags：一个数组，数组元素的类型为PropertyTag
+
+### SetColumns请求响应RopsList结构
+
+1. RopId(1 byte)：固定值0x12
+2. InputHandleIndex(1 byte)：类型为无符号整型数，标识引用的句柄在Server object handle table中的索引位置
+3. ReturnValue(4 byte)：小端序表示的无符号整型数，标识ROP的状态
+4. TableStatus：枚举类型TableStatus
+
+TableStatus枚举：
+
+1. TBLSTAT_COMPLETE: 0x00
+2. TBLSTAT_SORTING: 0x09
+3. TBLSTAT_SORT_ERROR: 0x0A
+4. TBLSTAT_SETTING_COLS: 0x0B
+5. TBLSTAT_SETCOL_ERROR: 0x0D
+6. TBLSTAT_RESTRICTING: 0x0E
+7. TBLSTAT_RESTRICT_ERROR: 0x0F

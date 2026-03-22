@@ -384,6 +384,41 @@ std::vector<uint8_t> MAPIClient::BuildGetAttachmentTableRopsList(uint8_t logonId
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildSetColumnsRopsList(uint8_t logonId,
+                                                        uint8_t inputHandleIndex,
+                                                        const std::vector<PropertyTag>& propertyTags) {
+    std::vector<uint8_t> buffer;
+
+    // 1. RopId (1 byte): fixed 0x12
+    buffer.push_back(0x12);
+
+    // 2. LogonId (1 byte)
+    buffer.push_back(logonId);
+
+    // 3. InputHandleIndex (1 byte)
+    buffer.push_back(inputHandleIndex);
+
+    // 4. SetColumnsFlags (1 byte): fixed 0x00
+    buffer.push_back(0x00);
+
+    // 5. PropertyTagCount (2 bytes, little-endian)
+    uint16_t tagCount = static_cast<uint16_t>(propertyTags.size());
+    buffer.push_back(tagCount & 0xFF);
+    buffer.push_back((tagCount >> 8) & 0xFF);
+
+    // 6. PropertyTags array
+    for (const auto& tag : propertyTags) {
+        uint16_t propType = static_cast<uint16_t>(tag.propertyType);
+        buffer.push_back(propType & 0xFF);
+        buffer.push_back((propType >> 8) & 0xFF);
+
+        buffer.push_back(tag.propertyId & 0xFF);
+        buffer.push_back((tag.propertyId >> 8) & 0xFF);
+    }
+
+    return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -629,6 +664,28 @@ MAPIResult MAPIClient::GetAttachmentTable(uint8_t logonId, uint8_t inputHandleIn
                                          const std::vector<uint32_t>& serverObjectHandleTable,
                                          ExecuteResponse& response) {
     auto ropsList = BuildGetAttachmentTableRopsList(logonId, inputHandleIndex, outputHandleIndex);
+    auto payload = BuildPayload(ropsList, serverObjectHandleTable);
+    auto ropBuffer = BuildRopBuffer(payload);
+    auto requestBody = BuildExecuteRequest(ropBuffer);
+
+    std::vector<uint8_t> responseBuffer;
+    MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+    if (result != MAPIResult::SUCCESS) {
+        return result;
+    }
+
+    return ParseExecuteResponse(responseBuffer, response);
+}
+
+MAPIResult MAPIClient::SetColumns(uint8_t logonId, uint8_t inputHandleIndex,
+                                 const std::vector<uint32_t>& serverObjectHandleTable,
+                                 const std::vector<PropertyTag>& propertyTags,
+                                 ExecuteResponse& response) {
+    if (propertyTags.empty()) {
+        return MAPIResult::E_INVALID_PARAMETER;
+    }
+
+    auto ropsList = BuildSetColumnsRopsList(logonId, inputHandleIndex, propertyTags);
     auto payload = BuildPayload(ropsList, serverObjectHandleTable);
     auto ropBuffer = BuildRopBuffer(payload);
     auto requestBody = BuildExecuteRequest(ropBuffer);
@@ -944,6 +1001,36 @@ MAPIResult MAPIClient::ParseGetAttachmentTableRopsList(const std::vector<uint8_t
                           (ropsList[offset + 1] << 8) |
                           (ropsList[offset + 2] << 16) |
                           (ropsList[offset + 3] << 24);
+
+    return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseSetColumnsRopsList(const std::vector<uint8_t>& ropsList,
+                                              SetColumnsRopsListResponse& response) {
+    // Minimum: RopId(1) + InputHandleIndex(1) + ReturnValue(4) + TableStatus(1) = 7 bytes
+    if (ropsList.size() < 7) {
+        return MAPIResult::FAIL;
+    }
+
+    size_t offset = 0;
+
+    // 1. RopId (1 byte)
+    response.ropId = ropsList[offset];
+    offset += 1;
+
+    // 2. InputHandleIndex (1 byte)
+    response.inputHandleIndex = ropsList[offset];
+    offset += 1;
+
+    // 3. ReturnValue (4 bytes, little-endian)
+    response.returnValue = ropsList[offset] |
+                          (ropsList[offset + 1] << 8) |
+                          (ropsList[offset + 2] << 16) |
+                          (ropsList[offset + 3] << 24);
+    offset += 4;
+
+    // 4. TableStatus (1 byte)
+    response.tableStatus = static_cast<TableStatus>(ropsList[offset]);
 
     return MAPIResult::SUCCESS;
 }

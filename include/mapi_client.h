@@ -50,6 +50,12 @@ public:
                                  const std::vector<uint32_t>& serverObjectHandleTable,
                                  ExecuteResponse& response);
 
+    // SetColumns
+    MAPIResult SetColumns(uint8_t logonId, uint8_t inputHandleIndex,
+                         const std::vector<uint32_t>& serverObjectHandleTable,
+                         const std::vector<PropertyTag>& propertyTags,
+                         ExecuteResponse& response);
+
     // Set client application name
     void SetClientApplication(const std::string& clientApp);
 
@@ -95,6 +101,11 @@ private:
                                                         uint8_t inputHandleIndex,
                                                         uint8_t outputHandleIndex);
 
+    // Build SetColumns RopsList
+    std::vector<uint8_t> BuildSetColumnsRopsList(uint8_t logonId,
+                                                uint8_t inputHandleIndex,
+                                                const std::vector<PropertyTag>& propertyTags);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,
@@ -128,6 +139,10 @@ private:
     // Parse GetAttachmentTable response RopsList
     MAPIResult ParseGetAttachmentTableRopsList(const std::vector<uint8_t>& ropsList,
                                               GetAttachmentTableRopsListResponse& response);
+
+    // Parse SetColumns response RopsList
+    MAPIResult ParseSetColumnsRopsList(const std::vector<uint8_t>& ropsList,
+                                     SetColumnsRopsListResponse& response);
 
     // Parse TypedString from buffer at given offset, returns updated offset
     size_t ParseTypedString(const std::vector<uint8_t>& data, size_t offset,

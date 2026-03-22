@@ -145,4 +145,23 @@ struct GetAttachmentTableRopsListResponse {
     uint32_t returnValue;
 };
 
+// TableStatus enumeration
+enum class TableStatus : uint8_t {
+    TBLSTAT_COMPLETE       = 0x00,
+    TBLSTAT_SORTING        = 0x09,
+    TBLSTAT_SORT_ERROR     = 0x0A,
+    TBLSTAT_SETTING_COLS   = 0x0B,
+    TBLSTAT_SETCOL_ERROR   = 0x0D,
+    TBLSTAT_RESTRICTING    = 0x0E,
+    TBLSTAT_RESTRICT_ERROR = 0x0F
+};
+
+// SetColumns response RopsList parsed result
+struct SetColumnsRopsListResponse {
+    uint8_t ropId;
+    uint8_t inputHandleIndex;
+    uint32_t returnValue;
+    TableStatus tableStatus;
+};
+
 } // namespace mapi
