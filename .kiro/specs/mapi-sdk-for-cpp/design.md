@@ -64,7 +64,7 @@ curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 
 Execute类型的请求体是一个紧凑排列的二进制buffer，其结构如下：
 
-1. Flags(4 bytes)：使用固定值0x01000000，表示不对请求体进行压缩
+1. Flags(4 bytes)：使用固定值0x03000000，表示不对响应结果进行压缩和异或处理
 2. RopBufferSize(4 bytes)：小端序表示的一个无符号整数，标识请求RopBuffer的大小
 3. RopBuffer：类型为字节数组
 4. MaxRopOut(4 bytes)：小端序表示的一个无符号整数，标识请求成功响应结果的最大大小，使用固定值0x07800000

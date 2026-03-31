@@ -154,8 +154,8 @@ std::vector<uint8_t> MAPIClient::BuildConnectRequest(const std::string& userDN) 
 std::vector<uint8_t> MAPIClient::BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer) {
     std::vector<uint8_t> buffer;
 
-    // 1. Flags (4 bytes): fixed value 0x01000000
-    buffer.push_back(0x01);
+    // 1. Flags (4 bytes): fixed value 0x03000000
+    buffer.push_back(0x03);
     buffer.push_back(0x00);
     buffer.push_back(0x00);
     buffer.push_back(0x00);
