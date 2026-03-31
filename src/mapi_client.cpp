@@ -27,6 +27,11 @@ MAPIClient::MAPIClient()
     curl_global_init(CURL_GLOBAL_DEFAULT);
     m_curl = curl_easy_init();
     
+    // Enable cookie engine - libcurl will automatically store and send cookies
+    if (m_curl) {
+        curl_easy_setopt(m_curl, CURLOPT_COOKIEFILE, "");
+    }
+    
     // Generate GUIDs for this client instance
     m_clientGuid = GenerateGUID();
     m_sessionGuid = GenerateGUID();

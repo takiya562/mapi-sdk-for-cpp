@@ -58,6 +58,8 @@ curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 6. DnPrefix：类型是`null-terminated ASCII string`
 7. DisplayName：类型是`null-terminated Unicode string`
 
+Connect请求成功之后还需要从请求结果的响应头中获取服务器返回的Cookie，用于后续所有请求
+
 ## Execute类型请求
 
 ### 请求体构成
