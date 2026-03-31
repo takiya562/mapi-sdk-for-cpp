@@ -110,9 +110,8 @@ void MAPIClient::BuildHeaders(const std::string& requestType, ::curl_slist** hea
 std::vector<uint8_t> MAPIClient::BuildConnectRequest(const std::string& userDN) {
     std::vector<uint8_t> buffer;
     
-    // 1. UserDN (null-terminated ASCII string)
+    // 1. UserDN (ASCII string, no null terminator)
     buffer.insert(buffer.end(), userDN.begin(), userDN.end());
-    buffer.push_back(0x00);
     
     // 2. Flag (4 bytes): 0x00000000
     uint32_t flag = 0x00000000;
@@ -121,26 +120,23 @@ std::vector<uint8_t> MAPIClient::BuildConnectRequest(const std::string& userDN) 
     buffer.push_back((flag >> 16) & 0xFF);
     buffer.push_back((flag >> 24) & 0xFF);
     
-    // 3. DefaultCodePage (4 bytes): 0x00A80300
-    uint32_t codePage = 0x00A80300;
-    buffer.push_back(codePage & 0xFF);
-    buffer.push_back((codePage >> 8) & 0xFF);
-    buffer.push_back((codePage >> 16) & 0xFF);
-    buffer.push_back((codePage >> 24) & 0xFF);
+    // 3. DefaultCodePage (4 bytes): 0x0003A800, little-endian
+    buffer.push_back(0x00);
+    buffer.push_back(0xA8);
+    buffer.push_back(0x03);
+    buffer.push_back(0x00);
     
-    // 4. LcidSort (4 bytes): 0x00040800
-    uint32_t lcidSort = 0x00040800;
-    buffer.push_back(lcidSort & 0xFF);
-    buffer.push_back((lcidSort >> 8) & 0xFF);
-    buffer.push_back((lcidSort >> 16) & 0xFF);
-    buffer.push_back((lcidSort >> 24) & 0xFF);
+    // 4. LcidSort (4 bytes): 0x00080400, little-endian
+    buffer.push_back(0x00);
+    buffer.push_back(0x04);
+    buffer.push_back(0x08);
+    buffer.push_back(0x00);
     
-    // 5. LcidString (4 bytes): 0x00040800
-    uint32_t lcidString = 0x00040800;
-    buffer.push_back(lcidString & 0xFF);
-    buffer.push_back((lcidString >> 8) & 0xFF);
-    buffer.push_back((lcidString >> 16) & 0xFF);
-    buffer.push_back((lcidString >> 24) & 0xFF);
+    // 5. LcidString (4 bytes): 0x00080400, little-endian
+    buffer.push_back(0x00);
+    buffer.push_back(0x04);
+    buffer.push_back(0x08);
+    buffer.push_back(0x00);
     
     // 6. AuxiliaryBufferSize (4 bytes): 0x00000000
     uint32_t auxSize = 0x00000000;

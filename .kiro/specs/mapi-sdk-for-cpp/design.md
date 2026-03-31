@@ -36,15 +36,15 @@ curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 
 ## Connect接口
 
-接口入参为`UserDN`，其类型是`null-terminated ASCII string`
+接口入参为`UserDN`，其类型是`ASCII string`，无需null字符结尾
 
 请求body体是一个紧凑排列的二进制buffer，其结构如下：
 
 1. UserDN
 2. Flag(4 bytes)：使用固定值0x00000000
-3. DefaultCodePage(4 bytes)：使用固定值0x00A80300
-4. LcidSort(4 bytes)：使用固定值0x00040800
-5. LciString(4 bytes)：使用固定值0x00040800
+3. DefaultCodePage(4 bytes)：使用固定值0x0003A800，小端序
+4. LcidSort(4 bytes)：使用固定值0x00080400，小端序
+5. LciString(4 bytes)：使用固定值0x00080400，小端序
 6. AuxiliaryBufferSize(4 bytes)：使用固定值0x00000000
 7. AuxiliaryBuffer(1 byte)：使用固定值0x00
 
