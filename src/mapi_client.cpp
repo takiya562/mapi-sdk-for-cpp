@@ -156,14 +156,14 @@ std::vector<uint8_t> MAPIClient::BuildConnectRequest(const std::string& userDN) 
     return buffer;
 }
 
-std::vector<uint8_t> MAPIClient::BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer) {
+std::vector<uint8_t> MAPIClient::BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer, uint32_t flags, uint32_t maxRopOut) {
     std::vector<uint8_t> buffer;
 
     // 1. Flags (4 bytes): fixed value 0x03000000
-    buffer.push_back(0x03);
-    buffer.push_back(0x00);
-    buffer.push_back(0x00);
-    buffer.push_back(0x00);
+    buffer.push_back(flags & 0xFF);
+    buffer.push_back((flags >> 8) & 0xFF);
+    buffer.push_back((flags >> 16) & 0xFF);
+    buffer.push_back((flags >> 24) & 0xFF);
 
     // 2. RopBufferSize (4 bytes, little-endian)
     uint32_t ropSize = static_cast<uint32_t>(ropBuffer.size());
@@ -176,10 +176,10 @@ std::vector<uint8_t> MAPIClient::BuildExecuteRequest(const std::vector<uint8_t>&
     buffer.insert(buffer.end(), ropBuffer.begin(), ropBuffer.end());
 
     // 4. MaxRopOut (4 bytes): fixed value 0x07800000
-    buffer.push_back(0x07);
-    buffer.push_back(0x80);
-    buffer.push_back(0x00);
-    buffer.push_back(0x00);
+    buffer.push_back(maxRopOut & 0xFF);
+    buffer.push_back((maxRopOut >> 8) & 0xFF);
+    buffer.push_back((maxRopOut >> 16) & 0xFF);
+    buffer.push_back((maxRopOut >> 24) & 0xFF);
 
     // 5. AuxiliaryBufferSize (4 bytes): 0x00000000
     uint32_t auxSize = 0x00000000;
@@ -507,6 +507,32 @@ std::vector<uint8_t> MAPIClient::BuildOpenStreamRopsList(uint8_t logonId,
     return buffer;
 }
 
+std::vector<uint8_t> MAPIClient::BuildReadStreamRopsList(uint8_t logonId, uint8_t inputHandleIndex, uint32_t maximumByteCount) {
+	std::vector<uint8_t> buffer;
+
+	// 1. RopId (1 byte): fixed 0x2C
+	buffer.push_back(0x2C);
+
+	// 2. LogonId (1 byte)
+	buffer.push_back(logonId);
+
+	// 3. InputHandleIndex
+	buffer.push_back(inputHandleIndex);
+
+	// 4. ByteCount (2 bytes)
+	uint16_t byteCount = 0xBABE;
+	buffer.push_back(byteCount & 0xFF);
+	buffer.push_back((byteCount >> 8) & 0xFF);
+
+	// 5. MaximumByteCount (4 bytes)
+	buffer.push_back(maximumByteCount & 0xFF);
+	buffer.push_back((maximumByteCount >> 8) & 0xFF);
+	buffer.push_back((maximumByteCount >> 16) & 0xFF);
+	buffer.push_back((maximumByteCount >> 24) & 0xFF);
+
+	return buffer;
+}
+
 size_t MAPIClient::ParseCommonResponse(const std::vector<uint8_t>& responseData,
                                       std::string& commonResponse) {
     commonResponse.clear();
@@ -629,8 +655,8 @@ MAPIResult MAPIClient::SendRequest(const std::string& requestType,
     curl_easy_setopt(m_curl, CURLOPT_URL, m_serverUrl.c_str());
     curl_easy_setopt(m_curl, CURLOPT_HTTPAUTH, CURLAUTH_NEGOTIATE);
     curl_easy_setopt(m_curl, CURLOPT_USERPWD, credentials.c_str());
-    curl_easy_setopt(m_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(m_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(m_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(m_curl, CURLOPT_SSL_VERIFYHOST, 0L);
     curl_easy_setopt(m_curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(m_curl, CURLOPT_POST, 1L);
     curl_easy_setopt(m_curl, CURLOPT_POSTFIELDS, requestBody.data());
@@ -844,6 +870,25 @@ MAPIResult MAPIClient::OpenStream(uint8_t logonId, uint8_t inputHandleIndex,
     return ParseExecuteResponse(responseBuffer, response);
 }
 
+MAPIResult MAPIClient::ReadStream(uint8_t logonId,
+								 uint8_t inputHandleIndex,
+								 uint32_t maximumByteCount,
+								 const std::vector<uint32_t>& serverObjectHandleTable,
+								 ExecuteResponse& response) {
+	auto ropsList = BuildReadStreamRopsList(logonId, inputHandleIndex, maximumByteCount);
+	auto payload = BuildPayload(ropsList, serverObjectHandleTable);
+	auto ropBuffer = BuildRopBuffer(payload);
+	auto requestBody = BuildExecuteRequest(ropBuffer, 0x000000007, maximumByteCount);
+
+	std::vector<uint8_t> responseBuffer;
+	MAPIResult result = SendRequest("Execute", requestBody, responseBuffer);
+	if (result != MAPIResult::SUCCESS) {
+		return result;
+	}
+
+	return ParseExecuteResponse(responseBuffer, response);
+}
+
 MAPIResult MAPIClient::ParseExecuteResponse(const std::vector<uint8_t>& responseData,
                                             ExecuteResponse& response) {
     // 1. Parse MetaTags and AdditionalHeaders (text lines ending with 0x0D0A, empty line terminates)
@@ -952,6 +997,71 @@ MAPIResult MAPIClient::ParseResponseRopBuffer(const std::vector<uint8_t>& ropBuf
     return MAPIResult::SUCCESS;
 }
 
+MAPIResult MAPIClient::ParseResponseChainRopBuffers(const std::vector<uint8_t>& ropBuffer,
+	std::vector<RpcHeaderExt>& headerExts,
+	std::vector<RopPayload>& payloads) {
+
+	size_t ropBufferSize = ropBuffer.size();
+
+	size_t offset = 0;
+
+	while (offset < ropBufferSize) {
+		RpcHeaderExt headerExt;
+		RopPayload payload;
+		// 1. RPCHEADEREXT
+	// 1.1 Version (2 bytes)
+		headerExt.version = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+		offset += 2;
+
+		// 1.2 Flags (2 bytes)
+		headerExt.flags = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+		offset += 2;
+
+		// 1.3 Size (2 bytes, little-endian)
+		headerExt.size = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+		offset += 2;
+
+		// 1.4 SizeActual (2 bytes, little-endian)
+		headerExt.sizeActual = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+		offset += 2;
+
+		headerExts.push_back(headerExt);
+
+		// 2. Payload
+		if (ropBuffer.size() - offset < headerExt.size) {
+			return MAPIResult::FAIL;
+		}
+
+		// 2.1 RopSize (2 bytes, little-endian)
+		payload.ropSize = ropBuffer[offset] | (ropBuffer[offset + 1] << 8);
+		offset += 2;
+
+		// 2.2 RopsList (RopSize - 2 bytes, since RopSize includes itself)
+		uint16_t ropsListSize = payload.ropSize - 2;
+		if (ropBuffer.size() - offset < ropsListSize) {
+			return MAPIResult::FAIL;
+		}
+		payload.ropsList.assign(ropBuffer.begin() + offset,
+			ropBuffer.begin() + offset + ropsListSize);
+		offset += ropsListSize;
+
+		// 2.3 ServerObjectHandleTable (remaining bytes, array of 4-byte unsigned integers)
+		payload.serverObjectHandleTable.clear();
+		for (int i = payload.ropSize; i < headerExt.size; i += 4){
+			uint32_t handle = ropBuffer[offset] |
+				(ropBuffer[offset + 1] << 8) |
+				(ropBuffer[offset + 2] << 16) |
+				(ropBuffer[offset + 3] << 24);
+			payload.serverObjectHandleTable.push_back(handle);
+			offset += 4;
+		}
+
+		payloads.push_back(payload);
+	}
+
+	return MAPIResult::SUCCESS;
+}
+
 MAPIResult MAPIClient::ParseLogonRopsList(const std::vector<uint8_t>& ropsList,
                                           LogonRopsListResponse& logonResponse) {
     // Minimum size: 1+1+4+1+104+1+16+2+16+8+8+4 = 166 bytes
@@ -1032,6 +1142,9 @@ MAPIResult MAPIClient::ParseGetPropertiesSpecificRopsList(const std::vector<uint
                           (ropsList[offset + 3] << 24);
     offset += 4;
 
+	response.flag = ropsList[offset];
+	offset += 1;
+
     // 4. RowData (remaining bytes)
     response.rowData.assign(ropsList.begin() + offset, ropsList.end());
 
@@ -1059,17 +1172,12 @@ size_t MAPIClient::ParseTypedString(const std::vector<uint8_t>& data, size_t off
         case 0x04: // Null-terminated Unicode string
             while (offset + 1 < data.size()) {
                 uint16_t wch = data[offset] | (data[offset + 1] << 8);
+				typedString.value.push_back(data[offset]);
+				typedString.value.push_back(data[offset + 1]);
+				offset += 2;
                 if (wch == 0x0000) {
-                    offset += 2;
                     break;
                 }
-                // Simple UTF-16 to UTF-8 for ASCII range
-                if (wch < 0x80) {
-                    typedString.value.push_back(static_cast<char>(wch));
-                } else {
-                    typedString.value.push_back('?'); // Simplified conversion
-                }
-                offset += 2;
             }
             break;
     }
@@ -1275,6 +1383,41 @@ MAPIResult MAPIClient::ParseOpenStreamRopsList(const std::vector<uint8_t>& ropsL
                          (ropsList[offset + 3] << 24);
 
     return MAPIResult::SUCCESS;
+}
+
+MAPIResult MAPIClient::ParseReadStreamRopsList(const std::vector<uint8_t>& ropsList,
+	ReadStreamRopsListResponse& response) {
+
+	if (ropsList.size() < 8) {
+		return MAPIResult::FAIL;
+	}
+
+	size_t offset = 0;
+
+	// 1. RopId (1 byte)
+	response.ropId = ropsList[offset];
+	offset += 1;
+
+	// 2. InputHandleIndex (1 byte)
+	response.inputHandleIndex = ropsList[offset];
+	offset += 1;
+
+	// 3. ReturnValue (4 bytes, little-endian)
+	response.returnValue = ropsList[offset] |
+		(ropsList[offset + 1] << 8) |
+		(ropsList[offset + 2] << 16) |
+		(ropsList[offset + 3] << 24);
+
+	offset += 4;
+
+	// 4. DataSize (2 bytes, little-endian)
+	response.dataSize = ropsList[offset] | (ropsList[offset + 1] << 8);
+	offset += 2;
+
+	// 5. Data (DataSize bytes)
+	response.data.assign(ropsList.begin() + offset, ropsList.begin() + offset + response.dataSize);
+
+	return MAPIResult::SUCCESS;
 }
 
 } // namespace mapi

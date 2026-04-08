@@ -75,6 +75,58 @@ public:
                          const PropertyTag& propertyTag,
                          ExecuteResponse& response);
 
+	// ReadStream
+	MAPIResult ReadStream(uint8_t logonId,
+		uint8_t inputHandleIndex,
+		uint32_t maximumByteCount,
+		const std::vector<uint32_t>& serverObjectHandleTable,
+		ExecuteResponse& response);
+
+	// Parse response RopBuffer into RPCHEADEREXT + Payload
+	MAPIResult ParseResponseRopBuffer(const std::vector<uint8_t>& ropBuffer,
+		RpcHeaderExt& headerExt,
+		RopPayload& payload);
+
+	MAPIResult ParseResponseChainRopBuffers(const std::vector<uint8_t>& ropBuffer,
+		std::vector<RpcHeaderExt>& headerExts,
+		std::vector<RopPayload>& payloads);
+
+	// Parse Logon response RopsList
+	MAPIResult ParseLogonRopsList(const std::vector<uint8_t>& ropsList,
+		LogonRopsListResponse& logonResponse);
+
+	// Parse GetPropertiesSpecific response RopsList
+	MAPIResult ParseGetPropertiesSpecificRopsList(const std::vector<uint8_t>& ropsList,
+		GetPropertiesSpecificRopsListResponse& response);
+
+	// Parse OpenMessage response RopsList
+	MAPIResult ParseOpenMessageRopsList(const std::vector<uint8_t>& ropsList,
+		OpenMessageRopsListResponse& response);
+
+	// Parse GetAttachmentTable response RopsList
+	MAPIResult ParseGetAttachmentTableRopsList(const std::vector<uint8_t>& ropsList,
+		GetAttachmentTableRopsListResponse& response);
+
+	// Parse SetColumns response RopsList
+	MAPIResult ParseSetColumnsRopsList(const std::vector<uint8_t>& ropsList,
+		SetColumnsRopsListResponse& response);
+
+	// Parse QueryRows response RopsList
+	MAPIResult ParseQueryRowsRopsList(const std::vector<uint8_t>& ropsList,
+		QueryRowsRopsListResponse& response);
+
+	// Parse OpenAttachment response RopsList
+	MAPIResult ParseOpenAttachmentRopsList(const std::vector<uint8_t>& ropsList,
+		OpenAttachmentRopsListResponse& response);
+
+	// Parse OpenStream response RopsList
+	MAPIResult ParseOpenStreamRopsList(const std::vector<uint8_t>& ropsList,
+		OpenStreamRopsListResponse& response);
+
+	// Parse ReadStream response RopsList
+	MAPIResult ParseReadStreamRopsList(const std::vector<uint8_t>& ropsList,
+		ReadStreamRopsListResponse& response);
+
     // Set client application name
     void SetClientApplication(const std::string& clientApp);
 
@@ -89,7 +141,7 @@ private:
     std::vector<uint8_t> BuildConnectRequest(const std::string& userDN);
 
     // Build Execute-type request body (common for Logon, GetPropertiesSpecific, OpenMessage, etc.)
-    std::vector<uint8_t> BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer);
+    std::vector<uint8_t> BuildExecuteRequest(const std::vector<uint8_t>& ropBuffer, uint32_t flags = 0x00000003, uint32_t maxRopOut = 0x00008007);
 
     // Build RopBuffer from payload (RPCHEADEREXT is auto-generated)
     std::vector<uint8_t> BuildRopBuffer(const std::vector<uint8_t>& payload);
@@ -141,6 +193,9 @@ private:
                                                 uint8_t outputHandleIndex,
                                                 const PropertyTag& propertyTag);
 
+	// Build ReadStream RopsList
+	std::vector<uint8_t> BuildReadStreamRopsList(uint8_t logonId, uint8_t inputHandleIndex, uint32_t maximumByteCount);
+
     // Parse common response part (text lines ending with 0x0D0A, empty line terminates)
     // Returns the offset where the binary body starts
     size_t ParseCommonResponse(const std::vector<uint8_t>& responseData,
@@ -153,43 +208,6 @@ private:
     // Parse Execute-type response common part
     MAPIResult ParseExecuteResponse(const std::vector<uint8_t>& responseData,
                                    ExecuteResponse& response);
-
-    // Parse response RopBuffer into RPCHEADEREXT + Payload
-    MAPIResult ParseResponseRopBuffer(const std::vector<uint8_t>& ropBuffer,
-                                     RpcHeaderExt& headerExt,
-                                     RopPayload& payload);
-
-    // Parse Logon response RopsList
-    MAPIResult ParseLogonRopsList(const std::vector<uint8_t>& ropsList,
-                                 LogonRopsListResponse& logonResponse);
-
-    // Parse GetPropertiesSpecific response RopsList
-    MAPIResult ParseGetPropertiesSpecificRopsList(const std::vector<uint8_t>& ropsList,
-                                                 GetPropertiesSpecificRopsListResponse& response);
-
-    // Parse OpenMessage response RopsList
-    MAPIResult ParseOpenMessageRopsList(const std::vector<uint8_t>& ropsList,
-                                       OpenMessageRopsListResponse& response);
-
-    // Parse GetAttachmentTable response RopsList
-    MAPIResult ParseGetAttachmentTableRopsList(const std::vector<uint8_t>& ropsList,
-                                              GetAttachmentTableRopsListResponse& response);
-
-    // Parse SetColumns response RopsList
-    MAPIResult ParseSetColumnsRopsList(const std::vector<uint8_t>& ropsList,
-                                     SetColumnsRopsListResponse& response);
-
-    // Parse QueryRows response RopsList
-    MAPIResult ParseQueryRowsRopsList(const std::vector<uint8_t>& ropsList,
-                                    QueryRowsRopsListResponse& response);
-
-    // Parse OpenAttachment response RopsList
-    MAPIResult ParseOpenAttachmentRopsList(const std::vector<uint8_t>& ropsList,
-                                          OpenAttachmentRopsListResponse& response);
-
-    // Parse OpenStream response RopsList
-    MAPIResult ParseOpenStreamRopsList(const std::vector<uint8_t>& ropsList,
-                                      OpenStreamRopsListResponse& response);
 
     // Parse TypedString from buffer at given offset, returns updated offset
     size_t ParseTypedString(const std::vector<uint8_t>& data, size_t offset,

@@ -116,6 +116,7 @@ struct GetPropertiesSpecificRopsListResponse {
     uint8_t ropId;
     uint8_t inputHandleIndex;
     uint32_t returnValue;
+	uint8_t flag;
     std::vector<uint8_t> rowData;  // raw property data
 };
 
@@ -123,7 +124,7 @@ struct GetPropertiesSpecificRopsListResponse {
 // StringType: 0x00=no string present, 0x01=empty string, 0x02=null-terminated 8-bit, 0x03=null-terminated 8-bit reduced, 0x04=null-terminated Unicode
 struct TypedString {
     uint8_t stringType;
-    std::string value;
+    std::vector<uint8_t> value;
 };
 
 // OpenMessage response RopsList parsed result
@@ -194,6 +195,14 @@ struct OpenStreamRopsListResponse {
     uint8_t outputHandleIndex;
     uint32_t returnValue;
     uint32_t streamSize;
+};
+
+struct ReadStreamRopsListResponse {
+	uint8_t ropId;
+	uint8_t inputHandleIndex;
+	uint32_t returnValue;
+	uint16_t dataSize;
+	std::vector<uint8_t> data;
 };
 
 } // namespace mapi
